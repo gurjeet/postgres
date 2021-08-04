@@ -165,7 +165,9 @@ char *
 FullTransactionIdToStr(FullTransactionId fxid)
 {
 	char	   *result = (char *) palloc(21);
+
 	snprintf(result, 21, UINT64_FORMAT, U64FromFullTransactionId(fxid));
+
 	return result;
 }
 

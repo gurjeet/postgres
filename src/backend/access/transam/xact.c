@@ -70,6 +70,10 @@
 
 extern char *FullTransactionIdToStr(FullTransactionId fxid);
 
+extern char *FullTransactionIdToStr(FullTransactionId fxid);
+
+extern bool listen_transaction_id;
+
 /*
  *	User-tweakable parameters
  */
@@ -723,14 +727,14 @@ AssignTransactionId(TransactionState s)
 	{
 		char *xidStr;
 
-        Assert(s->parent == NULL);
+		Assert(s->parent == NULL);
 
 		// Should we Assert(!IsParallelWorker()) here?
 
 		xidStr = FullTransactionIdToStr(s->fullTransactionId);
 
 		NotifyMyFrontEnd("_my_transaction_id", xidStr, MyProcPid);
-        pfree(xidStr);
+		pfree(xidStr);
 	}
 }
 

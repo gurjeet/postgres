@@ -19,4 +19,6 @@
 #define PG_GETARG_FULLTRANSACTIONID(X) DatumGetFullTransactionId(PG_GETARG_DATUM(X))
 #define PG_RETURN_FULLTRANSACTIONID(X) return FullTransactionIdGetDatum(X)
 
+extern char* FullTransactionIdToStr(FullTransactionId fxid);
+
 #endif							/* XID8_H */
