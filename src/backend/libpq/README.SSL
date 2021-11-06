@@ -3,7 +3,7 @@ src/backend/libpq/README.SSL
 SSL
 ===
 
->From the servers perspective:
+>From the server's perspective:
 
 
   Receives StartupPacket

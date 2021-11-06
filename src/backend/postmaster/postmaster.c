@@ -2217,7 +2217,8 @@ retry1:
 				 * parameter is a hybrid beast which allows the value to be
 				 * either boolean or the string 'database'. The latter
 				 * connects to a specific database which is e.g. required for
-				 * logical decoding while.
+				 * logical decoding, while the boolean makes this backend a
+				 * WALSender.
 				 */
 				if (strcmp(valptr, "database") == 0)
 				{
