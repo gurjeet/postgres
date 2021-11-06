@@ -5207,7 +5207,8 @@ get_rolespec_tuple(const RoleSpec *role)
 }
 
 /*
- * Given a RoleSpec, returns a palloc'ed copy of the corresponding role's name.
+ * Given a RoleSpec, ensures the role exists, returns a palloc'ed copy of the corresponding role's name.
+ * Misleading comment. This function does a syscache lookup, and pstrdup is just incidental.
  */
 char *
 get_rolespec_name(const RoleSpec *role)
