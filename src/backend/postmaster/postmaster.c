@@ -1031,8 +1031,11 @@ PostmasterMain(int argc, char *argv[])
 #ifdef USE_SSL
 	if (EnableSSL)
 	{
-		(void) secure_initialize(true);
-		LoadedSSL = true;
+		if (secure_initialize(true) == 0)
+			LoadedSSL = true;
+		else
+			ereport(LOG,
+					(errmsg("SSL configuration was not loaded")));
 	}
 #endif
 
