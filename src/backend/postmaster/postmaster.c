@@ -410,6 +410,7 @@ static void BackendRun(Port *port) pg_attribute_noreturn();
 static void ExitPostmaster(int status) pg_attribute_noreturn();
 static int	ServerLoop(void);
 static int	BackendStartup(Port *port);
+static int  preFeBe(Port *port, bool *ssl_done, bool *gss_done);
 static int	ProcessStartupPacket(Port *port, bool ssl_done, bool gss_done);
 static void SendNegotiateProtocolVersion(List *unrecognized_protocol_options);
 static void processCancelRequest(Port *port, void *pkt);
@@ -1979,6 +1980,90 @@ initMasks(fd_set *rmask)
 	return maxsock + 1;
 }
 
+static int
+preFeBe(Port *port, bool *ssl_done, bool *gss_done)
+{
+	static bool preFeBeDone = false;
+
+#define PRE_FEBE_PEEK_LENGTH 6
+	uint8 buf[PRE_FEBE_PEEK_LENGTH] = {0};
+	int ret;
+
+	/*
+	 * Since this function is called by a recursive function, and because we
+	 * don't want to repeat this decision-making process, we return early, if
+	 * we've been here before.
+	 */
+	if (preFeBeDone)
+		return STATUS_OK;
+
+	preFeBeDone = true;
+
+	if ((ret = secure_raw_peek(port, buf, PRE_FEBE_PEEK_LENGTH)) < PRE_FEBE_PEEK_LENGTH)
+	{
+		/*
+		 * We were not able to peek enough bytes to make a decision, so return
+		 * early, as if nothing happened.
+		 */
+		elog(DEBUG2, "Unable to peek enough bytes; got %d", ret);
+		return STATUS_OK;
+	}
+
+   if (buf[0] == 0x16 && buf[5] == 0x01)
+   {
+#ifdef USE_SSL
+/*
+ * An endpoint MUST NOT continue to attempt to process data (including a
+ * responding Close frame) from the remote endpoint after being instructed to
+ * _Fail the WebSocket Connection_.
+ *
+ * - TLS Rules:
+ * Clients MUST use the Server Name Indication extension in the TLS handshake
+ *
+ * - Handshake Rules 
+ * According to RFC2616,
+ *   - all header field names in both HTTP requests and HTTP responses are
+ *      case-insensitive.
+ *   - the order of the header fields is not important
+ * 
+ * The method of the request MUST be GET, and the HTTP version MUST be at least
+ * 1.1.
+ * 
+ * - Handshake Response:
+ * HTTP/1.1 101 Switching Protocols
+ * Upgrade: websocket
+ * Connection: Upgrade
+ * Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=
+ * Sec-WebSocket-Protocol: chat
+ */
+        if (secure_open_ssl(port) == -1)
+            return STATUS_ERROR;
+
+    *ssl_done = true;
+#endif
+   }
+
+/*
+ * RFC 2616 allows for leading CRLF before the first byte; see section 4.1 in
+ * that document. But we cannot cope with such buggy clients, so we don't honor
+ * that advice.
+ * 
+ * We require that the Resource Name be / (root).
+ */
+   if (buf[0] == 'G'
+        && buf[1] == 'E'
+        && buf[2] == 'T'
+        && buf[3] == ' '
+        && buf[4] == '/'
+        && buf[5] == ' ')
+        {
+
+        }
+
+    return STATUS_OK;
+#undef PRE_FEBE_PEEK_LENGTH
+}
+
 
 /*
  * Read a client's startup packet and do something according to it.
@@ -2005,6 +2090,11 @@ ProcessStartupPacket(Port *port, bool ssl_done, bool gss_done)
 	char	   *buf;
 	ProtocolVersion proto;
 	MemoryContext oldcontext;
+    static bool preFeBe_done = false;
+
+    if (!preFeBeDone)
+        secure_preFeBe();
+    preFeBe_done = true;
 
 	pq_startmsgread();
 
@@ -2081,100 +2171,13 @@ ProcessStartupPacket(Port *port, bool ssl_done, bool gss_done)
 		return STATUS_ERROR;
 	}
 
-	if (proto == NEGOTIATE_SSL_CODE && !ssl_done)
-	{
-		char		SSLok;
-
+    proto = secure_choose_encapsulation(port, proto,
 #ifdef USE_SSL
-		/* No SSL when disabled or on Unix sockets */
-		if (!LoadedSSL || port->laddr.addr.ss_family == AF_UNIX)
-			SSLok = 'N';
-		else
-			SSLok = 'S';		/* Support for SSL */
+                                LoadedSSL,
 #else
-		SSLok = 'N';			/* No support for SSL */
+                                false,
 #endif
-
-		while (send(port->sock, &SSLok, 1, 0) != 1)
-		{
-			if (errno == EINTR)
-				continue;	/* if interrupted, just retry */
-			ereport(COMMERROR,
-					(errcode_for_socket_access(),
-					 errmsg("failed to send SSL negotiation response: %m")));
-			return STATUS_ERROR;	/* close the connection */
-		}
-
-#ifdef USE_SSL
-		if (SSLok == 'S' && secure_open_server(port) == -1)
-			return STATUS_ERROR;
-#endif
-
-		/*
-		 * At this point we should have no data already buffered.  If we do,
-		 * it was received before we performed the SSL handshake, so it wasn't
-		 * encrypted and indeed may have been injected by a man-in-the-middle.
-		 * We report this case to the client.
-		 */
-		if (pq_buffer_has_data())
-			ereport(FATAL,
-					(errcode(ERRCODE_PROTOCOL_VIOLATION),
-					 errmsg("received unencrypted data after SSL request"),
-					 errdetail("This could be either a client-software bug or evidence of an attempted man-in-the-middle attack.")));
-
-		/*
-		 * regular startup packet, cancel, etc packet should follow, but not
-		 * another SSL negotiation request, and a GSS request should only
-		 * follow if SSL was rejected (client may negotiate in either order)
-		 */
-		return ProcessStartupPacket(port, true, SSLok == 'S');
-	}
-	else if (proto == NEGOTIATE_GSS_CODE && !gss_done)
-	{
-		char		GSSok = 'N';
-
-#ifdef ENABLE_GSS
-		/* No GSSAPI encryption when on Unix socket */
-		if (port->laddr.addr.ss_family != AF_UNIX)
-			GSSok = 'G';
-#endif
-
-		while (send(port->sock, &GSSok, 1, 0) != 1)
-		{
-			if (errno == EINTR)
-				continue;
-			ereport(COMMERROR,
-					(errcode_for_socket_access(),
-					 errmsg("failed to send GSSAPI negotiation response: %m")));
-			return STATUS_ERROR;	/* close the connection */
-		}
-
-#ifdef ENABLE_GSS
-		if (GSSok == 'G' && secure_open_gssapi(port) == -1)
-			return STATUS_ERROR;
-#endif
-
-		/*
-		 * At this point we should have no data already buffered.  If we do,
-		 * it was received before we performed the GSS handshake, so it wasn't
-		 * encrypted and indeed may have been injected by a man-in-the-middle.
-		 * We report this case to the client.
-		 */
-		if (pq_buffer_has_data())
-			ereport(FATAL,
-					(errcode(ERRCODE_PROTOCOL_VIOLATION),
-					 errmsg("received unencrypted data after GSSAPI encryption request"),
-					 errdetail("This could be either a client-software bug or evidence of an attempted man-in-the-middle attack.")));
-
-		/*
-		 * regular startup packet, cancel, etc packet should follow, but not
-		 * another GSS negotiation request, and an SSL request should only
-		 * follow if GSS was rejected (client may negotiate in either order)
-		 */
-		return ProcessStartupPacket(port, GSSok == 'G', true);
-	}
-
-	/* Could add additional special packet types here */
+                                ssl_done, gss_done);
 
 	/*
 	 * Set FrontendProtocol now so that ereport() knows what format to send if
