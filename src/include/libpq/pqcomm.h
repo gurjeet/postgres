@@ -166,12 +166,12 @@ typedef uint32 AuthRequest;
 
 
 /*
- * A client can also send a cancel-current-operation request to the postmaster.
+ * A client can send a cancel-current-operation request to the postmaster.
  * This is uglier than sending it directly to the client's backend, but it
  * avoids depending on out-of-band communication facilities.
  *
  * The cancel request code must not match any protocol version number
- * we're ever likely to use.  This random choice should do.
+ * we're ever likely to use. This arbitrary choice should do.
  */
 #define CANCEL_REQUEST_CODE PG_PROTOCOL(1234,5678)
 
@@ -185,7 +185,7 @@ typedef struct CancelRequestPacket
 
 
 /*
- * A client can also start by sending a SSL or GSSAPI negotiation request to
+ * A client can also start by sending an SSL or GSSAPI negotiation request to
  * get a secure channel.
  */
 #define NEGOTIATE_SSL_CODE PG_PROTOCOL(1234,5679)
