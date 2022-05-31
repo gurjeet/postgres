@@ -152,10 +152,14 @@ secure_initialize(bool isServerStart)
 	int rc = 0;
 	FeBeEncapsulation *enc;
 
-	for (i = 0; i < sizeof(FeBeEncapsulations)/sizeof(FeBeEncapsulation); ++i)
+	for (i = 0; i < lengthof(FeBeEncapsulations); ++i)
 	{
 		enc = &FeBeEncapsulations[i];
 
+		/*
+		 * If isServerStart==true, init functions must turn any error into FATAL,
+		 * otherwise use LOG level.
+		 */
 		if (enc->init)
 			rc = enc->init(isServerStart);
 
@@ -178,7 +182,7 @@ secure_initialize(bool isServerStart)
 void
 secure_preFeBe()
 {
-	for (i = 0; i < sizeof(FeBeEncapsulations)/sizeof(FeBeEncapsulation); ++i)
+	for (i = 0; i < lengthof(FeBeEncapsulations); ++i)
 	{
 		enc = &FeBeEncapsulations[i];
 
@@ -329,7 +333,7 @@ secure_destroy(void)
 {
 	int i;
 
-	for (i = 0; i < sizeof(FeBeEncapsulations)/sizeof(FeBeEncapsulation); ++i)
+	for (i = 0; i < lengthof(FeBeEncapsulations); ++i)
 	{
 		FeBeEncapsulation *enc = &FeBeEncapsulations[i];
 
@@ -766,6 +770,7 @@ retry:
 
 	return n;
 }
+
 ssize_t
 secure_raw_write(Port *port, const void *ptr, size_t len)
 {
