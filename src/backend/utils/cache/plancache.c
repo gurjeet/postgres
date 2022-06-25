@@ -106,7 +106,6 @@ static bool choose_custom_plan(CachedPlanSource *plansource,
 							   ParamListInfo boundParams);
 static double cached_plan_cost(CachedPlan *plan, bool include_planner);
 static Query *QueryListGetPrimaryStmt(List *stmts);
-static void AcquireExecutorLocks(List *stmt_list, bool acquire);
 static void AcquirePlannerLocks(List *stmt_list, bool acquire);
 static void ScanQueryForLocks(Query *parsetree, bool acquire);
 static bool ScanQueryWalker(Node *node, bool *acquire);
@@ -1739,15 +1738,18 @@ QueryListGetPrimaryStmt(List *stmts)
  * AcquireExecutorLocks: acquire locks needed for execution of a cached plan;
  * or release them if acquire is false.
  */
-static void
+void
 AcquireExecutorLocks(List *stmt_list, bool acquire)
 {
 	ListCell   *lc1;
 
 	foreach(lc1, stmt_list)
 	{
-		PlannedStmt *plannedstmt = lfirst_node(PlannedStmt, lc1);
-		ListCell   *lc2;
+		PlannedStmt	*plannedstmt;
+		ListCell	*lc2;
+
+		Assert(IsA(PlannedStmt, lfirst(lc1)));
+		plannedstmt = lfirst_node(PlannedStmt, lc1);
 
 		if (plannedstmt->commandType == CMD_UTILITY)
 		{
