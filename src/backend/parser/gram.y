@@ -305,7 +305,7 @@ static Node *makeRecursiveViewSelect(char *relname, List *aliases, Node *query);
 		DropUserMappingStmt ExplainStmt FetchStmt
 		GrantStmt GrantRoleStmt ImportForeignSchemaStmt IndexStmt InsertStmt
 		ListenStmt LoadStmt LockStmt MergeStmt NotifyStmt ExplainableStmt PreparableStmt
-		CreateFunctionStmt AlterFunctionStmt ReindexStmt RemoveAggrStmt
+		CreateFunctionStmt AlterFunctionStmt ReindexStmt ReloadConfigStmt RemoveAggrStmt
 		RemoveFuncStmt RemoveOperStmt RenameStmt ReturnStmt RevokeStmt RevokeRoleStmt
 		RuleActionStmt RuleActionStmtOrEmpty RuleStmt
 		SecLabelStmt SelectStmt TransactionStmt TransactionStmtLegacy TruncateStmt
@@ -735,7 +735,7 @@ static Node *makeRecursiveViewSelect(char *relname, List *aliases, Node *query);
 	QUOTE
 
 	RANGE READ REAL REASSIGN RECHECK RECURSIVE REF_P REFERENCES REFERENCING
-	REFRESH REINDEX RELATIVE_P RELEASE RENAME REPEATABLE REPLACE REPLICA
+	REFRESH REINDEX RELATIVE_P RELEASE RELOAD RENAME REPEATABLE REPLACE REPLICA
 	RESET RESTART RESTRICT RETURN RETURNING RETURNS REVOKE RIGHT ROLE ROLLBACK ROLLUP
 	ROUTINE ROUTINES ROW ROWS RULE
 
@@ -1047,6 +1047,7 @@ stmt:
 			| PrepareStmt
 			| ReassignOwnedStmt
 			| ReindexStmt
+			| ReloadConfigStmt
 			| RemoveAggrStmt
 			| RemoveFuncStmt
 			| RemoveOperStmt
@@ -11062,6 +11063,31 @@ opt_check_option:
 /*****************************************************************************
  *
  *		QUERY:
+ *				RELOAD CONFIGURATION [ FOR ALL ];
+ *
+ *****************************************************************************/
+
+ReloadConfigStmt:
+		RELOAD CONFIGURATION
+				{
+					ReloadConfigStmt   *n = makeNode(ReloadConfigStmt);
+
+					n->forAll = false;
+					$$ = (Node *) n;
+				}
+		| RELOAD CONFIGURATION FOR ALL
+				{
+					ReloadConfigStmt   *n = makeNode(ReloadConfigStmt);
+
+					n->forAll = true;
+					$$ = (Node *) n;
+				}
+		;
+
+
+/*****************************************************************************
+ *
+ *		QUERY:
  *				LOAD "filename"
  *
  *****************************************************************************/
@@ -11074,7 +11100,6 @@ LoadStmt:	LOAD file_name
 					$$ = (Node *) n;
 				}
 		;
-
 
 /*****************************************************************************
  *
@@ -16860,6 +16885,7 @@ unreserved_keyword:
 			| REINDEX
 			| RELATIVE_P
 			| RELEASE
+			| RELOAD
 			| RENAME
 			| REPEATABLE
 			| REPLACE
@@ -17447,6 +17473,7 @@ bare_label_keyword:
 			| REINDEX
 			| RELATIVE_P
 			| RELEASE
+			| RELOAD
 			| RENAME
 			| REPEATABLE
 			| REPLACE

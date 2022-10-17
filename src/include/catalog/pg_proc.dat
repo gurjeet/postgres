@@ -6389,6 +6389,13 @@
 { oid => '2621', descr => 'reload configuration files',
   proname => 'pg_reload_conf', provolatile => 'v', prorettype => 'bool',
   proargtypes => '', prosrc => 'pg_reload_conf' },
+
+# Note to Committer: Please change the OID to 8027 or niext higher one. The
+# value 9594 is used here, as suggested by the `unused_oids` script, presumably
+# to avoid conflict with other patches being reviewed concurrently.
+{ oid => '9594', descr => 'reload configuration files just for this process',
+  proname => 'pg_reload_my_conf', provolatile => 'v', prorettype => 'void',
+  proargtypes => '', prosrc => 'pg_reload_my_conf' },
 { oid => '2622', descr => 'rotate log file',
   proname => 'pg_rotate_logfile', provolatile => 'v', prorettype => 'bool',
   proargtypes => '', prosrc => 'pg_rotate_logfile_v2' },

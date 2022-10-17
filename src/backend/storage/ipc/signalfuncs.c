@@ -16,6 +16,7 @@
 
 #include <signal.h>
 
+#include "access/xact.h"
 #include "catalog/pg_authid.h"
 #include "miscadmin.h"
 #include "pgstat.h"
@@ -24,6 +25,7 @@
 #include "storage/proc.h"
 #include "storage/procarray.h"
 #include "utils/acl.h"
+#include "utils/guc.h"
 #include "utils/builtins.h"
 
 
@@ -256,6 +258,30 @@ pg_reload_conf(PG_FUNCTION_ARGS)
 	PG_RETURN_BOOL(true);
 }
 
+
+/*
+ * Reload the database configuration for just this process
+ *
+ * Permission checking for this function is managed through the normal
+ * GRANT system.
+ */
+Datum
+pg_reload_my_conf(PG_FUNCTION_ARGS)
+{
+
+	if (IsInTransactionBlock(false))
+		ereport(WARNING,
+				(errmsg("pg_reload_my_conf() called in a transaction block")));
+	else
+		ereport(WARNING,
+				(errmsg("pg_reload_my_conf() _not_ called in a transaction block")));
+
+	//PreventInTransactionBlock(true, "RELOAD MY CONF");
+
+	ProcessConfigFileWithInfo(PGC_SIGHUP, true);
+
+	PG_RETURN_VOID();
+}
 
 /*
  * Rotate log file

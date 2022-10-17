@@ -3365,6 +3365,16 @@ typedef struct LoadStmt
 } LoadStmt;
 
 /* ----------------------
+ *		Reload Statement
+ * ----------------------
+ */
+typedef struct ReloadConfigStmt
+{
+	NodeTag		type;
+	bool		forAll;		/* Reload config for all? */
+} ReloadConfigStmt;
+
+/* ----------------------
  *		Createdb Statement
  * ----------------------
  */

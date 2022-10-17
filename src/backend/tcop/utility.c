@@ -271,6 +271,7 @@ ClassifyUtilityCommandAsReadOnly(Node *parsetree)
 		case T_FetchStmt:
 		case T_LoadStmt:
 		case T_PrepareStmt:
+		case T_ReloadConfigStmt:
 		case T_UnlistenStmt:
 		case T_VariableSetStmt:
 			{
@@ -851,6 +852,24 @@ standard_ProcessUtility(PlannedStmt *pstmt,
 				closeAllVfds(); /* probably not necessary... */
 				/* Allowed names are restricted if you're not superuser */
 				load_file(stmt->filename, !superuser());
+			}
+			break;
+		case T_ReloadConfigStmt:
+			{
+				ReloadConfigStmt *stmt = (ReloadConfigStmt *) parsetree;
+
+				PreventInTransactionBlock(isTopLevel, "RELOAD CONFIGURATION");
+
+				ProcessConfigFileWithInfo(PGC_SIGHUP, true);
+
+				if (stmt->forAll)
+				{
+					//TODO: Perhaps we need GRANT-able privilege for this command
+					if (kill(PostmasterPid, SIGHUP))
+						ereport(WARNING,
+								(errmsg("failed to send signal to postmaster: %m")));
+
+				}
 			}
 			break;
 

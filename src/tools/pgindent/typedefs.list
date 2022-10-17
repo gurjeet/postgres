@@ -3608,6 +3608,7 @@ registered_buffer
 regmatch_t
 regoff_t
 regproc
+ReloadConfigStmt
 relopt_bool
 relopt_enum
 relopt_enum_elt_def

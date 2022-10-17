@@ -118,6 +118,12 @@ STRING			\'([^'\\\n]|\\.|\'\')*\'
 void
 ProcessConfigFile(GucContext context)
 {
+	ProcessConfigFileWithInfo(context, false);
+}
+
+void
+ProcessConfigFileWithInfo(GucContext context, bool info)
+{
 	int			elevel;
 	MemoryContext config_cxt;
 	MemoryContext caller_cxt;
@@ -133,7 +139,7 @@ ProcessConfigFile(GucContext context)
 	 * To avoid cluttering the log, only the postmaster bleats loudly about
 	 * problems with the config file.
 	 */
-	elevel = IsUnderPostmaster ? DEBUG2 : LOG;
+	elevel = info ? INFO : (IsUnderPostmaster ? DEBUG2 : LOG);
 
 	/*
 	 * This function is usually called within a process-lifespan memory
