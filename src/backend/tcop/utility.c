@@ -2864,6 +2864,10 @@ CreateCommandTag(Node *parsetree)
 			tag = CMDTAG_LOAD;
 			break;
 
+		case T_ReloadConfigStmt:
+			tag = CMDTAG_RELOAD_CONFIG;
+			break;
+
 		case T_CallStmt:
 			tag = CMDTAG_CALL;
 			break;
