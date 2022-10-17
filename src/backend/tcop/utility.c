@@ -865,10 +865,13 @@ standard_ProcessUtility(PlannedStmt *pstmt,
 				if (stmt->forAll)
 				{
 					//TODO: Perhaps we need GRANT-able privilege for this command
+					if (!superuser())
+						ereport(ERROR,
+								(errmsg("must be superuser to do RELOAD CONFIGURATION FOR ALL")));
+
 					if (kill(PostmasterPid, SIGHUP))
 						ereport(WARNING,
 								(errmsg("failed to send signal to postmaster: %m")));
-
 				}
 			}
 			break;

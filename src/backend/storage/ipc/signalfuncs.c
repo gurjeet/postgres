@@ -268,15 +268,7 @@ pg_reload_conf(PG_FUNCTION_ARGS)
 Datum
 pg_reload_my_conf(PG_FUNCTION_ARGS)
 {
-
-	if (IsInTransactionBlock(false))
-		ereport(WARNING,
-				(errmsg("pg_reload_my_conf() called in a transaction block")));
-	else
-		ereport(WARNING,
-				(errmsg("pg_reload_my_conf() _not_ called in a transaction block")));
-
-	//PreventInTransactionBlock(true, "RELOAD MY CONF");
+	//PreventInTransactionBlock(true, "pg_reload_my_conf()");
 
 	ProcessConfigFileWithInfo(PGC_SIGHUP, true);
 
