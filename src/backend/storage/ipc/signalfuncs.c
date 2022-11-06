@@ -20,6 +20,7 @@
 #include "catalog/pg_authid.h"
 #include "miscadmin.h"
 #include "pgstat.h"
+#include "postmaster/interrupt.h"
 #include "postmaster/syslogger.h"
 #include "storage/pmsignal.h"
 #include "storage/proc.h"
@@ -268,9 +269,9 @@ pg_reload_conf(PG_FUNCTION_ARGS)
 Datum
 pg_reload_my_conf(PG_FUNCTION_ARGS)
 {
-	//PreventInTransactionBlock(true, "pg_reload_my_conf()");
+	ConfigReloadPending = true;
 
-	ProcessConfigFileWithInfo(PGC_SIGHUP, true);
+	//ProcessConfigFileWithInfo(PGC_SIGHUP, true);
 
 	PG_RETURN_VOID();
 }
