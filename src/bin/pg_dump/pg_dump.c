@@ -12370,8 +12370,7 @@ dumpOpr(Archive *fout, const OprInfo *oprinfo)
 
 	appendPQExpBuffer(q, "CREATE OPERATOR %s.%s (\n%s\n);\n",
 					  fmtId(oprinfo->dobj.namespace->dobj.name),
-					  oprinfo->dobj.name,
-					  details->data);
+					  oprinfo->dobj.name, details->data);
 
 	if (dopt->binary_upgrade)
 		binary_upgrade_extension_member(q, &oprinfo->dobj,

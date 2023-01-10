@@ -318,6 +318,15 @@ op_chars		[\~\!\@\#\^\&\|\`\?\+\-\*\/\%\<\>\=]
 operator		{op_chars}+
 
 /*
+ * Named Operators, e.g. :foo:
+ *
+ * {namedopfailed} is an error rule to avoid scanner backup when {namedop}
+ * fails to match its trailing ":".
+ */
+namedop			\:{identifier}\:
+namedopfailed	\:{identifier}
+
+/*
  * Numbers
  *
  * Unary minus is not part of a number here.  Instead we pass it separately to
@@ -567,6 +576,16 @@ other			.
 				}
 <xdolq>.		{
 					/* This is only needed for $ inside the quoted text */
+					ECHO;
+				}
+
+{namedop}		{
+					ECHO;
+				}
+
+{namedopfailed}	{
+					/* throw back all but the initial ':' */
+					yyless(1);
 					ECHO;
 				}
 
