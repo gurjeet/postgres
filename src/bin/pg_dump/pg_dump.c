@@ -5429,29 +5429,11 @@ getOperators(Archive *fout, int *numOprs)
 
 	for (i = 0; i < ntups; i++)
 	{
-		bool	is_namedop;
-		char   *tmp;
-
 		oprinfo[i].dobj.objType = DO_OPERATOR;
 		oprinfo[i].dobj.catId.tableoid = atooid(PQgetvalue(res, i, i_tableoid));
 		oprinfo[i].dobj.catId.oid = atooid(PQgetvalue(res, i, i_oid));
 		AssignDumpId(&oprinfo[i].dobj);
-
-		tmp = PQgetvalue(res, i, i_oprname);
-		is_namedop = validNamedOperator(tmp, false);
-
-		if (is_namedop)
-		{
-			char *delimited_name = palloc(strlen(tmp) + 3);
-
-			strcat(delimited_name, ":");
-			strcat(delimited_name, tmp);
-			strcat(delimited_name, ":");
-			oprinfo[i].dobj.name = delimited_name;
-		}
-		else
-			oprinfo[i].dobj.name = pg_strdup(tmp);
-
+		oprinfo[i].dobj.name = pg_strdup(PQgetvalue(res, i, i_oprname));
 		oprinfo[i].dobj.namespace =
 			findNamespace(atooid(PQgetvalue(res, i, i_oprnamespace)));
 		oprinfo[i].rolname = getRoleName(PQgetvalue(res, i, i_oprowner));

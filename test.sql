@@ -24,7 +24,7 @@ CREATE OPERATOR :equal_2: (
     LEFTARG = int,
     RIGHTARG = int,
     PROCEDURE = int4eq,
-    COMMUTATOR = equal_2 -- This should causes a failure, but it doesn't!
+    COMMUTATOR = equal_2 -- The absence of delimiters causes an expected failure
 );
 
 

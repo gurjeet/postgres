@@ -779,11 +779,10 @@ other			.
 
 {namedop}		{
 					SET_YYLLOC();
-					if (yyleng >= NAMEDATALEN + 2)
+					if (yyleng >= NAMEDATALEN)
 						yyerror("operator name too long");
-					/* strip the delimiters/colons from the token */
 					/* XXX Should we support double-quoted, case sensitive names? */
-					yylval->str = downcase_identifier(pnstrdup(yytext + 1, yyleng-2), yyleng-2, false, false);
+					yylval->str = downcase_identifier(yytext, yyleng, false, false);
 					return Op;
 				}
 

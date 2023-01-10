@@ -12,7 +12,7 @@
 #ifndef COMMON_SCANSUP_H
 #define COMMON_SCANSUP_H
 
-extern bool validNamedOperator(const char *name, bool need_delimiters);
+extern bool validNamedOperator(const char *name);
 extern bool validIdentifier(const char *name);
 
-#endif							/* COMMON_SCANSUP_H */
+#endif	/* COMMON_SCANSUP_H */

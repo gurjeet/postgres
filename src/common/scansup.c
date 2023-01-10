@@ -21,41 +21,27 @@
 
 #include "common/scansup.h"
 
-/* 
- * need_delimiters == true: The name must have delimiters
- * need_delimiters == false: The name must NOT have delimiters
- *
- */
 bool
-validNamedOperator(const char *name, bool need_delimiters)
+validNamedOperator(const char *name)
 {
 	size_t	len = strlen(name);
-	size_t	min_len = (need_delimiters ? 2 : 0);
-	size_t	max_len = (need_delimiters ? 2 : 0) + NAMEDATALEN;
 	bool	valid_identifier;
+	char   *tmp;
 
-	if (len <= min_len || len >= max_len)
+	if (len < 3 || len >= NAMEDATALEN)
 	   return false;
 
-	if (need_delimiters
-		&& (name[0] != ':'
-			|| name[len-1] != ':'))
-	{
-			return false;
-	}
+	if (name[0] != ':' || name[len-1] != ':')
+		return false;
 
-	if (need_delimiters)
-	{
-		char *tmp = pstrdup(name);
+	tmp = pstrdup(name);
 
-		// Disregard the delimiters
-		tmp[len-1] = '\0';
-		tmp += 1;
-		valid_identifier = validIdentifier(tmp);
-		pfree(tmp);
-	}
-	else
-		valid_identifier = validIdentifier(name);
+	// Disregard the delimiters
+	tmp[len-1] = '\0';
+	tmp += 1;
+	valid_identifier = validIdentifier(tmp);
+	tmp -= 1;
+	pfree(tmp);
 
 	return valid_identifier;
 }

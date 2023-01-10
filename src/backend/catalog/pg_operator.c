@@ -72,7 +72,7 @@ static Oid	get_other_operator(List *otherOp,
  * are operator names rather than some other lexical entity.
  */
 static bool
-validOperatorName(const char *name, bool namedopNeedsDelimiters)
+validOperatorName(const char *name)
 {
 	size_t		len = strlen(name);
 
@@ -81,7 +81,7 @@ validOperatorName(const char *name, bool namedopNeedsDelimiters)
 		return false;
 
 	/* Is this a  Named Operator? */
-	if (validNamedOperator(name, namedopNeedsDelimiters))
+	if (validNamedOperator(name))
 		return true;
 
 	/* Can't contain any invalid characters */
@@ -218,7 +218,7 @@ OperatorShellMake(const char *operatorName,
 	/*
 	 * validate operator name
 	 */
-	if (!validOperatorName(operatorName, true))
+	if (!validOperatorName(operatorName))
 		ereport(ERROR,
 				(errcode(ERRCODE_INVALID_NAME),
 				 errmsg("\"%s\" is not a valid operator name",
@@ -360,7 +360,7 @@ OperatorCreate(const char *operatorName,
 	/*
 	 * Sanity checks
 	 */
-	if (!validOperatorName(operatorName, false))
+	if (!validOperatorName(operatorName))
 		ereport(ERROR,
 				(errcode(ERRCODE_INVALID_NAME),
 				 errmsg("\"%s\" is not a valid operator name",
