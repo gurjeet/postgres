@@ -380,6 +380,15 @@ op_chars		[\~\!\@\#\^\&\|\`\?\+\-\*\/\%\<\>\=]
 operator		{op_chars}+
 
 /*
+ * Named Operators, e.g. :foo:
+ *
+ * {namedopfailed} is an error rule to avoid scanner backup when {namedop}
+ * fails to match its trailing ":".
+ */
+namedop			\:{identifier}\:
+namedopfailed	\:{identifier}
+
+/*
  * Numbers
  *
  * Unary minus is not part of a number here.  Instead we pass it separately to
@@ -767,6 +776,24 @@ other			.
 					addlitchar(yytext[0], yyscanner);
 				}
 <xdolq><<EOF>>	{ yyerror("unterminated dollar-quoted string"); }
+
+{namedop}		{
+					SET_YYLLOC();
+					if (yyleng >= NAMEDATALEN + 2)
+						yyerror("operator name too long");
+					/* strip the delimiters/colons from the token */
+					/* XXX Should we support double-quoted, case sensitive names? */
+					yylval->str = downcase_identifier(pnstrdup(yytext + 1, yyleng-2), yyleng-2, false, false);
+					return Op;
+				}
+
+{namedopfailed}	{
+					SET_YYLLOC();
+					/* throw back all but the initial ':' */
+					yyless(1);
+					/* and treat it as {self}, since ':' is a member of that set of chars. */
+					return yytext[0];
+				}
 
 {xdstart}		{
 					SET_YYLLOC();

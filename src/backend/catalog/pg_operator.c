@@ -31,6 +31,7 @@
 #include "catalog/pg_type.h"
 #include "miscadmin.h"
 #include "parser/parse_oper.h"
+#include "common/scansup.h"
 #include "utils/acl.h"
 #include "utils/builtins.h"
 #include "utils/lsyscache.h"
@@ -71,13 +72,17 @@ static Oid	get_other_operator(List *otherOp,
  * are operator names rather than some other lexical entity.
  */
 static bool
-validOperatorName(const char *name)
+validOperatorName(const char *name, bool namedopNeedsDelimiters)
 {
 	size_t		len = strlen(name);
 
 	/* Can't be empty or too long */
 	if (len == 0 || len >= NAMEDATALEN)
 		return false;
+
+	/* Is this a  Named Operator? */
+	if (validNamedOperator(name, namedopNeedsDelimiters))
+		return true;
 
 	/* Can't contain any invalid characters */
 	/* Test string here should match op_chars in scan.l */
@@ -213,7 +218,7 @@ OperatorShellMake(const char *operatorName,
 	/*
 	 * validate operator name
 	 */
-	if (!validOperatorName(operatorName))
+	if (!validOperatorName(operatorName, true))
 		ereport(ERROR,
 				(errcode(ERRCODE_INVALID_NAME),
 				 errmsg("\"%s\" is not a valid operator name",
@@ -355,7 +360,7 @@ OperatorCreate(const char *operatorName,
 	/*
 	 * Sanity checks
 	 */
-	if (!validOperatorName(operatorName))
+	if (!validOperatorName(operatorName, false))
 		ereport(ERROR,
 				(errcode(ERRCODE_INVALID_NAME),
 				 errmsg("\"%s\" is not a valid operator name",

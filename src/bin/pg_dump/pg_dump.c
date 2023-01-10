@@ -62,6 +62,7 @@
 #include "getopt_long.h"
 #include "libpq/libpq-fs.h"
 #include "parallel.h"
+#include "common/scansup.h"
 #include "pg_backup_db.h"
 #include "pg_backup_utils.h"
 #include "pg_dump.h"
@@ -5428,11 +5429,29 @@ getOperators(Archive *fout, int *numOprs)
 
 	for (i = 0; i < ntups; i++)
 	{
+		bool	is_namedop;
+		char   *tmp;
+
 		oprinfo[i].dobj.objType = DO_OPERATOR;
 		oprinfo[i].dobj.catId.tableoid = atooid(PQgetvalue(res, i, i_tableoid));
 		oprinfo[i].dobj.catId.oid = atooid(PQgetvalue(res, i, i_oid));
 		AssignDumpId(&oprinfo[i].dobj);
-		oprinfo[i].dobj.name = pg_strdup(PQgetvalue(res, i, i_oprname));
+
+		tmp = PQgetvalue(res, i, i_oprname);
+		is_namedop = validNamedOperator(tmp, false);
+
+		if (is_namedop)
+		{
+			char *delimited_name = palloc(strlen(tmp) + 3);
+
+			strcat(delimited_name, ":");
+			strcat(delimited_name, tmp);
+			strcat(delimited_name, ":");
+			oprinfo[i].dobj.name = delimited_name;
+		}
+		else
+			oprinfo[i].dobj.name = pg_strdup(tmp);
+
 		oprinfo[i].dobj.namespace =
 			findNamespace(atooid(PQgetvalue(res, i, i_oprnamespace)));
 		oprinfo[i].rolname = getRoleName(PQgetvalue(res, i, i_oprowner));
@@ -12369,7 +12388,8 @@ dumpOpr(Archive *fout, const OprInfo *oprinfo)
 
 	appendPQExpBuffer(q, "CREATE OPERATOR %s.%s (\n%s\n);\n",
 					  fmtId(oprinfo->dobj.namespace->dobj.name),
-					  oprinfo->dobj.name, details->data);
+					  oprinfo->dobj.name,
+					  details->data);
 
 	if (dopt->binary_upgrade)
 		binary_upgrade_extension_member(q, &oprinfo->dobj,
