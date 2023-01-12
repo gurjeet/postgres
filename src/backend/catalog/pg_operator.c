@@ -80,7 +80,7 @@ validOperatorName(const char *name)
 	if (len == 0 || len >= NAMEDATALEN)
 		return false;
 
-	/* Is this a  Named Operator? */
+	/* Is this a Named Operator? */
 	if (validNamedOperator(name))
 		return true;
 

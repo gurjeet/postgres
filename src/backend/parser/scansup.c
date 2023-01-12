@@ -167,14 +167,9 @@ validIdentifier(const char *name)
 	uint8	c;
 	size_t	i, len = strlen(name);
 
-	/*
-	 * self			,()[].;:+-*%/^<>=
-	 * op_chars		~!@#^&|`?+-*%/<>=
-	 *	 			~!@#^&|`?%
-	 */
-
+	// Reject if first character is not part of ident_start
 	c = name[0];
-	if ( !( c == '_'
+	if ( !(c == '_'
 		|| (c >='A' && c <= 'Z')
 		|| (c >='a' && c <= 'z')
 		|| (c >= 0200 && c <= 0377)))
@@ -182,10 +177,11 @@ validIdentifier(const char *name)
 		return false;
 	}
 
+	// Reject if other characters are not part of ident_cont
 	for (i = 1; i < len; ++i)
 	{
 		c = name[i];
-		if ( !( c == '_' || c == '$'
+		if ( !(c == '_' || c == '$'
 			|| (c >='A' && c <= 'Z')
 			|| (c >='a' && c <= 'z')
 			|| (c >='0' && c <= '9')
