@@ -74,7 +74,6 @@ OBJS_COMMON = \
 	rmtree.o \
 	saslprep.o \
 	scram-common.o \
-	scansup.o \
 	string.o \
 	stringinfo.o \
 	unicode_norm.o \
