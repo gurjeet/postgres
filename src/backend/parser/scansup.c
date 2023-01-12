@@ -126,6 +126,10 @@ scanner_isspace(char ch)
 	return false;
 }
 
+/*
+ * validNamedOperator() -- return true if name adheres to the scanner rule
+ * {namedop}
+ */
 bool
 validNamedOperator(const char *name)
 {
@@ -139,6 +143,7 @@ validNamedOperator(const char *name)
 	if (name[0] != ':' || name[len-1] != ':')
 		return false;
 
+	// Make a copy of the name, since we need to scribble on it
 	tmp = pstrdup(name);
 
 	// Disregard the delimiters
@@ -152,11 +157,8 @@ validNamedOperator(const char *name)
 }
 
 /*
- * Function to resemble the same check as the following lex
- * rules in scan.l:
- *
- * ident_start		[A-Za-z\200-\377_]
- * ident_cont		[A-Za-z\200-\377_0-9\$]
+ * validIdentifier() -- return true if name adheres to the scanner rule
+ * {identifier}
  *
  * Note: this function does not check if the identifier length
  * is less than NAMEDATALEN.
