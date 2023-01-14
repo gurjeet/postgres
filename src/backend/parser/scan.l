@@ -380,10 +380,10 @@ op_chars		[\~\!\@\#\^\&\|\`\?\+\-\*\/\%\<\>\=]
 operator		{op_chars}+
 
 /*
- * Named Operators, e.g. :foo:
+ * Named Operators, e.g. \#foo
  *
- * {namedopfailed} is an error rule to avoid scanner backup when {namedop}
- * fails to match its trailing ":".
+ * {namedopfailed} is an error rule to avoid scanner backup when
+ * {namedop} fails to match its trailing {identifier}.
  */
 namedop			\\\#{identifier}
 namedopfailed	\\\#

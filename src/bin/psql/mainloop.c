@@ -492,7 +492,6 @@ MainLoop(FILE *source)
 					line_saved_in_history = true;
 				}
 
-				//pg_log_debug("Calling HandleSlashCnds in mainloop.c");
 				/* execute backslash command */
 				slashCmdStatus = HandleSlashCmds(scan_state,
 												 cond_stack,

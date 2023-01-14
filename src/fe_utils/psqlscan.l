@@ -318,13 +318,13 @@ op_chars		[\~\!\@\#\^\&\|\`\?\+\-\*\/\%\<\>\=]
 operator		{op_chars}+
 
 /*
- * Named Operators, e.g. :foo:
+ * Named Operators, e.g. \#foo
  *
- * {namedopfailed} is an error rule to avoid scanner backup when {namedop}
- * fails to match its trailing ":".
+ * {namedopfailed} is an error rule to avoid scanner backup when
+ * {namedop} fails to match its trailing {identifier}.
  */
-namedop			\:{identifier}\:
-namedopfailed	\:{identifier}
+namedop			\\\#{identifier}
+namedopfailed	\\\#
 
 /*
  * Numbers
@@ -584,8 +584,6 @@ other			.
 				}
 
 {namedopfailed}	{
-					/* throw back all but the initial ':' */
-					yyless(1);
 					ECHO;
 				}
 
@@ -690,15 +688,7 @@ other			.
 						cur_state->identifier_count = 0;
 				}
 
-"\\\#"			{
-					/* pass-through */
-					psqlscan_emit(cur_state, yytext, yyleng);
-
-					//pg_log_debug("passing through: \"%s\"", yytext);
-				}
-
 "\\"			{
-					//pg_log_debug("Saw \\");
 					/* Terminate lexing temporarily */
 					cur_state->start_state = YY_START;
 					return LEXRES_BACKSLASH;
@@ -1203,8 +1193,6 @@ psql_scan(PsqlScanState state,
 			*prompt = PROMPT_READY;
 			break;
 		case LEXRES_BACKSLASH:	/* backslash */
-
-			//pg_log_debug("Found LEXRES_BACKSLASH; returning PSCAN_BACKSLASH");
 			result = PSCAN_BACKSLASH;
 			*prompt = PROMPT_READY;
 			break;
