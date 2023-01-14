@@ -690,7 +690,15 @@ other			.
 						cur_state->identifier_count = 0;
 				}
 
+"\\\#"			{
+					/* pass-through */
+					psqlscan_emit(cur_state, yytext, yyleng);
+
+					//pg_log_debug("passing through: \"%s\"", yytext);
+				}
+
 "\\"			{
+					//pg_log_debug("Saw \\");
 					/* Terminate lexing temporarily */
 					cur_state->start_state = YY_START;
 					return LEXRES_BACKSLASH;
@@ -1195,6 +1203,8 @@ psql_scan(PsqlScanState state,
 			*prompt = PROMPT_READY;
 			break;
 		case LEXRES_BACKSLASH:	/* backslash */
+
+			//pg_log_debug("Found LEXRES_BACKSLASH; returning PSCAN_BACKSLASH");
 			result = PSCAN_BACKSLASH;
 			*prompt = PROMPT_READY;
 			break;

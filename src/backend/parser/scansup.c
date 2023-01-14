@@ -140,17 +140,16 @@ validNamedOperator(const char *name)
 	if (len < 3 || len >= NAMEDATALEN)
 	   return false;
 
-	if (name[0] != ':' || name[len-1] != ':')
+	if (name[0] != '\\' || name[1] != '#')
 		return false;
 
 	// Make a copy of the name, since we need to scribble on it
 	tmp = pstrdup(name);
 
 	// Disregard the delimiters
-	tmp[len-1] = '\0';
-	tmp += 1;
+	tmp += 2;
 	valid_identifier = validIdentifier(tmp);
-	tmp -= 1;
+	tmp -= 2;
 	pfree(tmp);
 
 	return valid_identifier;

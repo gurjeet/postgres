@@ -385,8 +385,8 @@ operator		{op_chars}+
  * {namedopfailed} is an error rule to avoid scanner backup when {namedop}
  * fails to match its trailing ":".
  */
-namedop			\:{identifier}\:
-namedopfailed	\:{identifier}
+namedop			\\\#{identifier}
+namedopfailed	\\\#
 
 /*
  * Numbers
@@ -781,16 +781,15 @@ other			.
 					SET_YYLLOC();
 					if (yyleng >= NAMEDATALEN)
 						yyerror("operator name too long");
-					/* XXX Should we support double-quoted, case sensitive names? */
 					yylval->str = downcase_identifier(yytext, yyleng, false, false);
 					return Op;
 				}
 
 {namedopfailed}	{
 					SET_YYLLOC();
-					/* throw back all but the initial ':' */
-					yyless(1);
-					/* and treat it as {self}, since ':' is a member of that set of chars. */
+					/* throw back all but the initial ':\' */
+					yyless(2);
+					/* return the \ as it is; it's very likely an error. */
 					return yytext[0];
 				}
 

@@ -131,6 +131,8 @@ main(int argc, char *argv[])
 	bool		new_pass;
 
 	pg_logging_init(argv[0]);
+	//pg_logging_set_level(PG_LOG_DEBUG);
+	//pg_log_debug("Hello psql");
 	pg_logging_set_pre_callback(log_pre_callback);
 	pg_logging_set_locus_callback(log_locus_callback);
 	set_pglocale_pgservice(argv[0], PG_TEXTDOMAIN("psql"));
@@ -400,6 +402,8 @@ main(int argc, char *argv[])
 								pset.encoding, standard_strings());
 				cond_stack = conditional_stack_create();
 				psql_scan_set_passthrough(scan_state, (void *) cond_stack);
+
+				//pg_log_debug("Calling HandleSlashCnds in startup.c");
 
 				successResult = HandleSlashCmds(scan_state,
 												cond_stack,
