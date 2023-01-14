@@ -561,7 +561,7 @@ SELECT a &lt; b FROM test1;
     implicit collations.  Since the <literal>&lt;</literal> operator
     does need to know which collation to use, this will result in an
     error.  The error can be resolved by attaching an explicit collation
-    specifier to either input expression, thus:
+    specifier to either of the input expressions, thus:
 <programlisting>
 SELECT a &lt; b COLLATE "de_DE" FROM test1;
 </programlisting>

@@ -910,13 +910,13 @@ drop function least_accum(anyelement, variadic anyarray);
 create operator public.<^ (
  leftarg = int4,
  rightarg = int4,
- procedure = int4eq
+ procedure = int4lt
 );
 
 create operator public.=^ (
  leftarg = int4,
  rightarg = int4,
- procedure = int4lt
+ procedure = int4eq
 );
 
 create operator public.>^ (

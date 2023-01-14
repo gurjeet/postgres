@@ -608,15 +608,16 @@ iterate_word_similarity(int *trg2indexes,
 
 /*
  * Calculate word similarity.
- * This function prepare two arrays: "trg2indexes" and "found". Then this arrays
- * are used to calculate word similarity using iterate_word_similarity().
+ * This function prepares two arrays: "trg2indexes" and "found". Then these
+ * arrays are used to calculate word similarity using
+ * iterate_word_similarity().
  *
  * "trg2indexes" is array which stores indexes of the array "found".
  * In other words:
  * trg2indexes[j] = i;
  * found[i] = true (or false);
  * If found[i] == true then there is trigram trg2[j] in array "trg1".
- * If found[i] == false then there is not trigram trg2[j] in array "trg1".
+ * If found[i] == false then trigram trg2[j] is absent in array "trg1".
  *
  * str1: search pattern string, of length slen1 bytes.
  * str2: text in which we are looking for a word, of length slen2 bytes.
