@@ -385,8 +385,10 @@ operator		{op_chars}+
  * {namedopfailed} is an error rule to avoid scanner backup when {namedop}
  * fails to match its trailing ":".
  */
-namedop			\\\#{identifier}
-namedopfailed	\\\#
+namedop			\\\#{identifier}\\\#
+namedopfailed1	\\\#{identifier}\\
+namedopfailed2	\\\#{identifier}
+namedopfailed3	\\\#
 
 /*
  * Numbers
@@ -785,7 +787,23 @@ other			.
 					return Op;
 				}
 
-{namedopfailed}	{
+{namedopfailed1}	{
+					SET_YYLLOC();
+					/* throw back all but the initial '\#' */
+					yyless(2);
+					/* return the \ as it is; it's very likely an error. */
+					return yytext[0];
+				}
+
+{namedopfailed2}	{
+					SET_YYLLOC();
+					/* throw back all but the initial ':\' */
+					yyless(2);
+					/* return the \ as it is; it's very likely an error. */
+					return yytext[0];
+				}
+
+{namedopfailed3}	{
 					SET_YYLLOC();
 					/* throw back all but the initial ':\' */
 					yyless(2);
