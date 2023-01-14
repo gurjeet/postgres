@@ -786,11 +786,7 @@ other			.
 				}
 
 {namedopfailed}	{
-					SET_YYLLOC();
-					/* throw back all but the initial ':\' */
-					yyless(2);
-					/* return the \ as it is; it's very likely an error. */
-					return yytext[0];
+					yyerror("unexpected token");
 				}
 
 {xdstart}		{
