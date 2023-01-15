@@ -380,13 +380,14 @@ op_chars		[\~\!\@\#\^\&\|\`\?\+\-\*\/\%\<\>\=]
 operator		{op_chars}+
 
 /*
- * Named Operators, e.g. :foo:
+ * Named Operators, e.g. \{foo}
  *
- * {namedopfailed} is an error rule to avoid scanner backup when {namedop}
- * fails to match its trailing ":".
+ * {namedopfailed*} are error rules to avoid scanner backup when
+ * {namedop} fails to match its trailing tokens.
  */
-namedop			\:{identifier}\:
-namedopfailed	\:{identifier}
+namedop			\\\{{identifier}\}
+namedopfailed1	\\\{{identifier}
+namedopfailed2	\\\{
 
 /*
  * Numbers
@@ -786,12 +787,12 @@ other			.
 					return Op;
 				}
 
-{namedopfailed}	{
-					SET_YYLLOC();
-					/* throw back all but the initial ':' */
-					yyless(1);
-					/* and treat it as {self}, since ':' is a member of that set of chars. */
-					return yytext[0];
+{namedopfailed1}	{
+					yyerror("unexpected token");
+				}
+
+{namedopfailed2}	{
+					yyerror("unexpected token");
 				}
 
 {xdstart}		{

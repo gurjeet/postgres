@@ -320,11 +320,12 @@ operator		{op_chars}+
 /*
  * Named Operators, e.g. :foo:
  *
- * {namedopfailed} is an error rule to avoid scanner backup when {namedop}
- * fails to match its trailing ":".
+ * {namedopfailed*} are error rules to avoid scanner backup when
+ * {namedop} fails to match its trailing tokens.
  */
-namedop			\:{identifier}\:
-namedopfailed	\:{identifier}
+namedop			\\\{{identifier}\}
+namedopfailed1	\\\{{identifier}
+namedopfailed2	\\\{
 
 /*
  * Numbers
@@ -583,9 +584,11 @@ other			.
 					ECHO;
 				}
 
-{namedopfailed}	{
-					/* throw back all but the initial ':' */
-					yyless(1);
+{namedopfailed1}	{
+					ECHO;
+				}
+
+{namedopfailed2}	{
 					ECHO;
 				}
 
