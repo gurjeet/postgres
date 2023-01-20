@@ -135,7 +135,6 @@ validNamedOperator(const char *name)
 {
 	size_t	len = strlen(name);
 	bool	valid_identifier;
-	char   *tmp;
 
 	if (len < 4 || len >= NAMEDATALEN)
 	   return false;
@@ -143,12 +142,8 @@ validNamedOperator(const char *name)
 	if (name[0] != '\\' || name[1] != '{' || name[len-1] != '}')
 		return false;
 
-	tmp = pstrdup(name);
-
 	// Disregard the delimiters
-	tmp[len-1] = '\0';
-	valid_identifier = validIdentifier(tmp + 2);
-	pfree(tmp);
+	valid_identifier = validIdentifier(name + 2, len - 3);
 
 	return valid_identifier;
 }
@@ -161,10 +156,10 @@ validNamedOperator(const char *name)
  * is less than NAMEDATALEN.
  */
 bool
-validIdentifier(const char *name)
+validIdentifier(const char *name, size_t len)
 {
 	uint8	c;
-	size_t	i, len = strlen(name);
+	size_t	i;
 
 	// Reject if first character is not part of ident_start
 	c = name[0];
