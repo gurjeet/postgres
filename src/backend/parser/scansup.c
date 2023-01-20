@@ -135,7 +135,6 @@ validNamedOperator(const char *name)
 {
 	size_t	len = strlen(name);
 	bool	valid_identifier;
-	char   *tmp;
 
 	if (len < 5 || len >= NAMEDATALEN)
 	   return false;
@@ -144,16 +143,8 @@ validNamedOperator(const char *name)
 	    name[len-2] != '\\' || name[len-1] != '#')
 		return false;
 
-	// Make a copy of the name, since we need to scribble on it
-	tmp = pstrdup(name);
-
 	// Disregard the delimiters
-	tmp[len-1] = '\0';
-	tmp[len-2] = '\0';
-	tmp += 2;
-	valid_identifier = validIdentifier(tmp);
-	tmp -= 2;
-	pfree(tmp);
+	valid_identifier = validIdentifier(name + 2, len - 4);
 
 	return valid_identifier;
 }
@@ -166,10 +157,10 @@ validNamedOperator(const char *name)
  * is less than NAMEDATALEN.
  */
 bool
-validIdentifier(const char *name)
+validIdentifier(const char *name, size_t len)
 {
 	uint8	c;
-	size_t	i, len = strlen(name);
+	size_t	i;
 
 	// Reject if first character is not part of ident_start
 	c = name[0];
