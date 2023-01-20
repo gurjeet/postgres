@@ -143,7 +143,7 @@ validNamedOperator(const char *name)
 		return false;
 
 	// Disregard the delimiters
-	valid_identifier = validIdentifier(name + 2);
+	valid_identifier = validIdentifier(name + 2, len - 2);
 
 	return valid_identifier;
 }
@@ -156,10 +156,10 @@ validNamedOperator(const char *name)
  * is less than NAMEDATALEN.
  */
 bool
-validIdentifier(const char *name)
+validIdentifier(const char *name, size_t len)
 {
 	uint8	c;
-	size_t	i, len = strlen(name);
+	size_t	i;
 
 	// Reject if first character is not part of ident_start
 	c = name[0];
