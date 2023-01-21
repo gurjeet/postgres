@@ -294,7 +294,7 @@ postgres=# select * from pg_logical_slot_get_changes('regression_slot', NULL, NU
      then cause recent changes to be sent again when the server restarts.
      Logical decoding clients are responsible for avoiding ill effects from
      handling the same message more than once.  Clients may wish to record
-     the last LSN they saw when decoding and skip over any repeated data or
+     the last LSN they saw when decoding and skip over any repeated data, or
      (when using the replication protocol) request that decoding start from
      that LSN rather than letting the server determine the start point.
      The Replication Progress Tracking feature is designed for this purpose,
