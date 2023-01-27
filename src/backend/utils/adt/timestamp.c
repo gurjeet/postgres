@@ -69,7 +69,7 @@ typedef struct
 	TimestampTz finish;
 	Interval	step;
 	int			step_sign;
-	pg_tz		*attimezone;
+	pg_tz	   *attimezone;
 } generate_series_timestamptz_fctx;
 
 
@@ -6217,12 +6217,12 @@ generate_series_timestamptz_zone(PG_FUNCTION_ARGS)
 	/* stuff done only on the first call of the function */
 	if (SRF_IS_FIRSTCALL())
 	{
-		TimestampTz start = PG_GETARG_TIMESTAMPTZ(0);
-		TimestampTz finish = PG_GETARG_TIMESTAMPTZ(1);
+		TimestampTz	start = PG_GETARG_TIMESTAMPTZ(0);
+		TimestampTz	finish = PG_GETARG_TIMESTAMPTZ(1);
 		Interval   *step = PG_GETARG_INTERVAL_P(2);
-		MemoryContext oldcontext;
-		Interval	interval_zero;
-		text	   *zone;
+		text	   *zone = PG_GETARG_TEXT_PP(3);
+		Interval		interval_zero;
+		MemoryContext	oldcontext;
 
 		/* create a function context for cross-call persistence */
 		funcctx = SRF_FIRSTCALL_INIT();
@@ -6253,7 +6253,6 @@ generate_series_timestamptz_zone(PG_FUNCTION_ARGS)
 					(errcode(ERRCODE_INVALID_PARAMETER_VALUE),
 					 errmsg("step size cannot equal zero")));
 
-		zone = PG_GETARG_TEXT_PP(3);
 		fctx->attimezone = lookup_timezone(zone);
 		funcctx->user_fctx = fctx;
 		MemoryContextSwitchTo(oldcontext);
