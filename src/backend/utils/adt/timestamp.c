@@ -557,8 +557,11 @@ lookup_timezone(text *zone)
 	char		tzname[TZ_STRLEN_MAX + 1];
 	char	   *lowzone;
 	int			type,
+				dterr,
 				val;
 	pg_tz	   *tzp;
+	DateTimeErrorExtra extra;
+
 	/*
 	 * Look up the requested timezone (see notes in timestamptz_zone()).
 	 */
@@ -569,7 +572,10 @@ lookup_timezone(text *zone)
 										   strlen(tzname),
 										   false);
 
-	type = DecodeTimezoneAbbrev(0, lowzone, &val, &tzp);
+	dterr = DecodeTimezoneAbbrev(0, lowzone, &type, &val, &tzp, &extra);
+
+	if (dterr)
+		DateTimeParseError(dterr, &extra, NULL, NULL, NULL);
 
 	if (type == TZ || type == DTZ)
 	{
@@ -3069,7 +3075,7 @@ timestamptz_pl_interval_internal(TimestampTz timestamp, Interval *span, pg_tz *a
 	/* Use session timezone if caller asks for default */
 	if (attimezone == NULL)
 		attimezone = session_timezone;
-	
+
 	if (span->month != 0)
 	{
 		struct pg_tm tt,
@@ -4369,15 +4375,7 @@ timestamptz_trunc_zone(PG_FUNCTION_ARGS)
 	TimestampTz timestamp = PG_GETARG_TIMESTAMPTZ(1);
 	text	   *zone = PG_GETARG_TEXT_PP(2);
 	TimestampTz result;
-	/*
-	char		tzname[TZ_STRLEN_MAX + 1];
-	char	   *lowzone;
-	*/
-	int			dterr;
-	//			type,
-	//			val;
 	pg_tz	   *tzp;
-	DateTimeErrorExtra extra;
 
 	/*
 	 * timestamptz_zone() doesn't look up the zone for infinite inputs, so we
@@ -4385,40 +4383,7 @@ timestamptz_trunc_zone(PG_FUNCTION_ARGS)
 	 */
 	if (TIMESTAMP_NOT_FINITE(timestamp))
 		PG_RETURN_TIMESTAMP(timestamp);
-#if 0
-	/*
-	 * Look up the requested timezone (see notes in timestamptz_zone()).
-	 */
-	text_to_cstring_buffer(zone, tzname, sizeof(tzname));
 
-	/* DecodeTimezoneAbbrev requires lowercase input */
-	lowzone = downcase_truncate_identifier(tzname,
-										   strlen(tzname),
-										   false);
-
-	dterr = DecodeTimezoneAbbrev(0, lowzone, &type, &val, &tzp, &extra);
-	if (dterr)
-		DateTimeParseError(dterr, &extra, NULL, NULL, NULL);
-
-	if (type == TZ || type == DTZ)
-	{
-		/* fixed-offset abbreviation, get a pg_tz descriptor for that */
-		tzp = pg_tzset_offset(-val);
-	}
-	else if (type == DYNTZ)
-	{
-		/* dynamic-offset abbreviation, use its referenced timezone */
-	}
-	else
-	{
-		/* try it as a full zone name */
-		tzp = pg_tzset(tzname);
-		if (!tzp)
-			ereport(ERROR,
-					(errcode(ERRCODE_INVALID_PARAMETER_VALUE),
-					 errmsg("time zone \"%s\" not recognized", tzname)));
-	}
-#endif
 	tzp = lookup_timezone(zone);
 
 	result = timestamptz_trunc_internal(units, timestamp, tzp);
