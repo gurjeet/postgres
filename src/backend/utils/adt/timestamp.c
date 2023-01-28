@@ -81,6 +81,7 @@ static TimestampTz timestamp2timestamptz(Timestamp timestamp);
 static Timestamp timestamptz2timestamp(TimestampTz timestamp);
 static pg_tz* lookup_timezone(text *zone);
 
+
 /* common code for timestamptypmodin and timestamptztypmodin */
 static int32
 anytimestamp_typmod_check(bool istz, int32 typmod)
@@ -551,6 +552,9 @@ parse_sane_timezone(struct pg_tm *tm, text *zone)
 	return tz;
 }
 
+/*
+ * Look up the requested timezone (see notes in timestamptz_zone()).
+ */
 static pg_tz *
 lookup_timezone(text *zone)
 {
@@ -560,11 +564,9 @@ lookup_timezone(text *zone)
 				dterr,
 				val;
 	pg_tz	   *tzp;
+
 	DateTimeErrorExtra extra;
 
-	/*
-	 * Look up the requested timezone (see notes in timestamptz_zone()).
-	 */
 	text_to_cstring_buffer(zone, tzname, sizeof(tzname));
 
 	/* DecodeTimezoneAbbrev requires lowercase input */
@@ -573,7 +575,6 @@ lookup_timezone(text *zone)
 										   false);
 
 	dterr = DecodeTimezoneAbbrev(0, lowzone, &type, &val, &tzp, &extra);
-
 	if (dterr)
 		DateTimeParseError(dterr, &extra, NULL, NULL, NULL);
 
@@ -3064,6 +3065,9 @@ timestamp_mi_interval(PG_FUNCTION_ARGS)
 
 
 /*
+ * timestamptz_pl_interval_internal()
+ * Add an interval to timestamptz, in the given (or session) timezone
+ *
  * Note that interval has provisions for qualitative year/month and day
  *	units, so try to do the right thing with them.
  * To add a month, increment the month, and use the same day of month.
@@ -3071,9 +3075,15 @@ timestamp_mi_interval(PG_FUNCTION_ARGS)
  *	to the last day of month.
  * To add a day, increment the mday, and use the same time of day.
  * Lastly, add in the "quantitative time".
+ *
+ * Also note that we expect the caller to have verified that the passed values
+ * are sane, if they care about it. For example, the caller may want to check
+ * that the passed timestamp value is, in fact, finite.
  */
 static TimestampTz
-timestamptz_pl_interval_internal(TimestampTz timestamp, Interval *span, pg_tz *attimezone)
+timestamptz_pl_interval_internal(TimestampTz timestamp,
+								 Interval *span,
+								 pg_tz *attimezone)
 {
 	int			tz;
 
@@ -3152,7 +3162,7 @@ timestamptz_pl_interval_internal(TimestampTz timestamp, Interval *span, pg_tz *a
 
 
 /* timestamptz_pl_interval()
- * Add an interval to a timestamp with time zone data type in session timezone.
+ * Add an interval to a timestamptz, in session timezone.
  */
 Datum
 timestamptz_pl_interval(PG_FUNCTION_ARGS)
@@ -3183,21 +3193,20 @@ timestamptz_mi_interval(PG_FUNCTION_ARGS)
 }
 
 
-/* timestamptz_add_zone()
+/* timestamptz_add_interval_at_zone()
  * Add an interval to a timestamp with time zone data type in specified timezone.
  */
 Datum
-timestamptz_add_zone(PG_FUNCTION_ARGS)
+timestamptz_add_interval_at_zone(PG_FUNCTION_ARGS)
 {
-	TimestampTz timestamp = PG_GETARG_TIMESTAMPTZ(0);
+	TimestampTz	timestamp = PG_GETARG_TIMESTAMPTZ(0);
 	Interval   *span = PG_GETARG_INTERVAL_P(1);
-	text	   *zone;
+	text	   *zone = PG_GETARG_TEXT_PP(2);
 	pg_tz	   *attimezone;
 
 	if (TIMESTAMP_NOT_FINITE(timestamp))
 		PG_RETURN_TIMESTAMP(timestamp);
 
-	zone = PG_GETARG_TEXT_PP(2);
 	attimezone = lookup_timezone(zone);
 
 	PG_RETURN_TIMESTAMP(timestamptz_pl_interval_internal(timestamp, span, attimezone));
@@ -5718,6 +5727,8 @@ timestamptz2timestamp(TimestampTz timestamp)
 /* timestamptz_zone()
  * Evaluate timestamp with time zone type at the specified time zone.
  * Returns a timestamp without time zone.
+ *
+ * Note: If you change anything here, also review code in lookup_timezone().
  */
 Datum
 timestamptz_zone(PG_FUNCTION_ARGS)
@@ -6015,8 +6026,8 @@ generate_series_timestamptz_zone(PG_FUNCTION_ARGS)
 		TimestampTz	finish = PG_GETARG_TIMESTAMPTZ(1);
 		Interval   *step = PG_GETARG_INTERVAL_P(2);
 		text	   *zone = PG_GETARG_TEXT_PP(3);
-		Interval		interval_zero;
 		MemoryContext	oldcontext;
+		const Interval interval_zero = {0};
 
 		/* create a function context for cross-call persistence */
 		funcctx = SRF_FIRSTCALL_INIT();
@@ -6039,7 +6050,6 @@ generate_series_timestamptz_zone(PG_FUNCTION_ARGS)
 		fctx->step = *step;
 
 		/* Determine sign of the interval */
-		MemSet(&interval_zero, 0, sizeof(Interval));
 		fctx->step_sign = interval_cmp_internal(&fctx->step, &interval_zero);
 
 		if (fctx->step_sign == 0)
