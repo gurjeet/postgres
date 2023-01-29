@@ -8241,7 +8241,7 @@
   descr => 'add interval to timestamp with time zone in specified time zone',
   proname => 'date_add',
   prorettype => 'timestamptz', proargtypes => 'timestamptz interval text',
-  prosrc => 'timestamptz_add_interval_at_zone' },
+  prosrc => 'timestamptz_pl_interval_at_zone' },
 
 # boolean aggregates
 { oid => '2515', descr => 'aggregate transition function',
