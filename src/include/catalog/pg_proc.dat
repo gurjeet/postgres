@@ -8241,7 +8241,7 @@
   proname => 'generate_series', prorows => '1000', proretset => 't',
   prorettype => 'timestamptz',
   proargtypes => 'timestamptz timestamptz interval text',
-  prosrc => 'generate_series_timestamptz_zone' },
+  prosrc => 'generate_series_timestamptz_at_zone' },
 
 # boolean aggregates
 { oid => '2515', descr => 'aggregate transition function',

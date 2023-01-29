@@ -80,6 +80,7 @@ static bool AdjustIntervalForTypmod(Interval *interval, int32 typmod,
 static TimestampTz timestamp2timestamptz(Timestamp timestamp);
 static Timestamp timestamptz2timestamp(TimestampTz timestamp);
 static pg_tz* lookup_timezone(text *zone);
+static Datum generate_series_timestamptz_internal(FunctionCallInfo fcinfo);
 
 
 /* common code for timestamptypmodin and timestamptztypmodin */
@@ -5923,6 +5924,22 @@ generate_series_timestamp(PG_FUNCTION_ARGS)
 Datum
 generate_series_timestamptz(PG_FUNCTION_ARGS)
 {
+	return generate_series_timestamptz_internal(fcinfo);
+}
+
+/* generate_series_timestamptz_at_zone()
+ * Generate the set of timestamps from start to finish by step, in the
+ * specified timezone.
+ */
+Datum
+generate_series_timestamptz_at_zone(PG_FUNCTION_ARGS)
+{
+	return generate_series_timestamptz_internal(fcinfo);
+}
+
+static Datum
+generate_series_timestamptz_internal(FunctionCallInfo fcinfo)
+{
 	FuncCallContext *funcctx;
 	generate_series_timestamptz_fctx *fctx;
 	TimestampTz result;
@@ -5933,88 +5950,9 @@ generate_series_timestamptz(PG_FUNCTION_ARGS)
 		TimestampTz start = PG_GETARG_TIMESTAMPTZ(0);
 		TimestampTz finish = PG_GETARG_TIMESTAMPTZ(1);
 		Interval   *step = PG_GETARG_INTERVAL_P(2);
-		MemoryContext oldcontext;
-		const Interval interval_zero = {0};
-
-		/* create a function context for cross-call persistence */
-		funcctx = SRF_FIRSTCALL_INIT();
-
-		/*
-		 * switch to memory context appropriate for multiple function calls
-		 */
-		oldcontext = MemoryContextSwitchTo(funcctx->multi_call_memory_ctx);
-
-		/* allocate memory for user context */
-		fctx = (generate_series_timestamptz_fctx *)
-			palloc(sizeof(generate_series_timestamptz_fctx));
-
-		/*
-		 * Use fctx to keep state from call to call. Seed current with the
-		 * original start value
-		 */
-		fctx->current = start;
-		fctx->finish = finish;
-		fctx->step = *step;
-
-		/* Determine sign of the interval */
-		fctx->step_sign = interval_cmp_internal(&fctx->step, &interval_zero);
-
-		if (fctx->step_sign == 0)
-			ereport(ERROR,
-					(errcode(ERRCODE_INVALID_PARAMETER_VALUE),
-					 errmsg("step size cannot equal zero")));
-
-		funcctx->user_fctx = fctx;
-		MemoryContextSwitchTo(oldcontext);
-	}
-
-	/* stuff done on every call of the function */
-	funcctx = SRF_PERCALL_SETUP();
-
-	/*
-	 * get the saved state and use current as the result for this iteration
-	 */
-	fctx = funcctx->user_fctx;
-	result = fctx->current;
-
-	if (fctx->step_sign > 0 ?
-		timestamp_cmp_internal(result, fctx->finish) <= 0 :
-		timestamp_cmp_internal(result, fctx->finish) >= 0)
-	{
-		/* increment current in preparation for next iteration */
-		fctx->current = DatumGetTimestampTz(DirectFunctionCall2(timestamptz_pl_interval,
-																TimestampTzGetDatum(fctx->current),
-																PointerGetDatum(&fctx->step)));
-
-		/* do when there is more left to send */
-		SRF_RETURN_NEXT(funcctx, TimestampTzGetDatum(result));
-	}
-	else
-	{
-		/* do when there is no more left */
-		SRF_RETURN_DONE(funcctx);
-	}
-}
-
-/* generate_series_timestamptz_zone()
- * Generate the set of timestamps from start to finish by step in specified timezone.
- */
-Datum
-generate_series_timestamptz_zone(PG_FUNCTION_ARGS)
-{
-	FuncCallContext *funcctx;
-	generate_series_timestamptz_fctx *fctx;
-	TimestampTz result;
-
-	/* stuff done only on the first call of the function */
-	if (SRF_IS_FIRSTCALL())
-	{
-		TimestampTz	start = PG_GETARG_TIMESTAMPTZ(0);
-		TimestampTz	finish = PG_GETARG_TIMESTAMPTZ(1);
-		Interval   *step = PG_GETARG_INTERVAL_P(2);
 		text	   *zone = PG_ARGISNULL(3) ? NULL : PG_GETARG_TEXT_PP(3);
 		MemoryContext	oldcontext;
-		const Interval interval_zero = {0};
+		const Interval	interval_zero = {0};
 
 		/* create a function context for cross-call persistence */
 		funcctx = SRF_FIRSTCALL_INIT();
@@ -6035,6 +5973,7 @@ generate_series_timestamptz_zone(PG_FUNCTION_ARGS)
 		fctx->current = start;
 		fctx->finish = finish;
 		fctx->step = *step;
+		fctx->attimezone = zone ? lookup_timezone(zone) : NULL;
 
 		/* Determine sign of the interval */
 		fctx->step_sign = interval_cmp_internal(&fctx->step, &interval_zero);
@@ -6044,7 +5983,6 @@ generate_series_timestamptz_zone(PG_FUNCTION_ARGS)
 					(errcode(ERRCODE_INVALID_PARAMETER_VALUE),
 					 errmsg("step size cannot equal zero")));
 
-		fctx->attimezone = lookup_timezone(zone);
 		funcctx->user_fctx = fctx;
 		MemoryContextSwitchTo(oldcontext);
 	}
