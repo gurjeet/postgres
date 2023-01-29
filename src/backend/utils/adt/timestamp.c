@@ -3070,17 +3070,16 @@ timestamp_mi_interval(PG_FUNCTION_ARGS)
  *	to the last day of month.
  * To add a day, increment the mday, and use the same time of day.
  * Lastly, add in the "quantitative time".
- *
- * Also note that we expect the caller to have verified that the passed values
- * are sane, if they care about it. For example, the caller may want to check
- * that the passed timestamp value is, in fact, finite.
  */
 static TimestampTz
 timestamptz_pl_interval_internal(TimestampTz timestamp,
 								 Interval *span,
 								 pg_tz *attimezone)
 {
-	int			tz;
+	int tz;
+
+	if (TIMESTAMP_NOT_FINITE(timestamp))
+		return timestamp;
 
 	/* Use session timezone if caller asks for default */
 	if (attimezone == NULL)
@@ -3165,9 +3164,6 @@ timestamptz_pl_interval(PG_FUNCTION_ARGS)
 	TimestampTz timestamp = PG_GETARG_TIMESTAMPTZ(0);
 	Interval   *span = PG_GETARG_INTERVAL_P(1);
 
-	if (TIMESTAMP_NOT_FINITE(timestamp))
-		PG_RETURN_TIMESTAMP(timestamp);
-
 	PG_RETURN_TIMESTAMP(timestamptz_pl_interval_internal(timestamp, span, NULL));
 }
 
@@ -3188,21 +3184,16 @@ timestamptz_mi_interval(PG_FUNCTION_ARGS)
 }
 
 
-/* timestamptz_add_interval_at_zone()
+/* timestamptz_pl_interval_at_zone()
  * Add an interval to a timestamp with time zone data type in specified timezone.
  */
 Datum
-timestamptz_add_interval_at_zone(PG_FUNCTION_ARGS)
+timestamptz_pl_interval_at_zone(PG_FUNCTION_ARGS)
 {
 	TimestampTz	timestamp = PG_GETARG_TIMESTAMPTZ(0);
 	Interval   *span = PG_GETARG_INTERVAL_P(1);
 	text	   *zone = PG_GETARG_TEXT_PP(2);
-	pg_tz	   *attimezone;
-
-	if (TIMESTAMP_NOT_FINITE(timestamp))
-		PG_RETURN_TIMESTAMP(timestamp);
-
-	attimezone = lookup_timezone(zone);
+	pg_tz	   *attimezone = lookup_timezone(zone);
 
 	PG_RETURN_TIMESTAMP(timestamptz_pl_interval_internal(timestamp, span, attimezone));
 }
@@ -6020,7 +6011,7 @@ generate_series_timestamptz_zone(PG_FUNCTION_ARGS)
 		TimestampTz	start = PG_GETARG_TIMESTAMPTZ(0);
 		TimestampTz	finish = PG_GETARG_TIMESTAMPTZ(1);
 		Interval   *step = PG_GETARG_INTERVAL_P(2);
-		text	   *zone = PG_GETARG_TEXT_PP(3);
+		text	   *zone = PG_ARGISNULL(3) ? NULL : PG_GETARG_TEXT_PP(3);
 		MemoryContext	oldcontext;
 		const Interval interval_zero = {0};
 
