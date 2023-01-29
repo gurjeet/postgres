@@ -5719,7 +5719,8 @@ timestamptz2timestamp(TimestampTz timestamp)
  * Evaluate timestamp with time zone type at the specified time zone.
  * Returns a timestamp without time zone.
  *
- * Note: If you change anything here, also review code in lookup_timezone().
+ * Note: If you change anything here, also review the code in
+ * lookup_timezone().
  */
 Datum
 timestamptz_zone(PG_FUNCTION_ARGS)

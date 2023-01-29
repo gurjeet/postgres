@@ -2426,6 +2426,11 @@
   proname => 'timestamptz_pl_interval', provolatile => 's',
   prorettype => 'timestamptz', proargtypes => 'timestamptz interval',
   prosrc => 'timestamptz_pl_interval' },
+{ oid => '8800',
+  descr => 'add interval to timestamp with time zone in specified time zone',
+  proname => 'date_add',
+  prorettype => 'timestamptz', proargtypes => 'timestamptz interval text',
+  prosrc => 'timestamptz_pl_interval_at_zone' },
 { oid => '1190',
   proname => 'timestamptz_mi_interval', provolatile => 's',
   prorettype => 'timestamptz', proargtypes => 'timestamptz interval',
@@ -8237,11 +8242,6 @@
   prorettype => 'timestamptz',
   proargtypes => 'timestamptz timestamptz interval text',
   prosrc => 'generate_series_timestamptz_zone' },
-{ oid => '8800',
-  descr => 'add interval to timestamp with time zone in specified time zone',
-  proname => 'date_add',
-  prorettype => 'timestamptz', proargtypes => 'timestamptz interval text',
-  prosrc => 'timestamptz_pl_interval_at_zone' },
 
 # boolean aggregates
 { oid => '2515', descr => 'aggregate transition function',
@@ -11927,4 +11927,5 @@
   proname => 'brin_minmax_multi_summary_send', provolatile => 's',
   prorettype => 'bytea', proargtypes => 'pg_brin_minmax_multi_summary',
   prosrc => 'brin_minmax_multi_summary_send' },
+
 ]
