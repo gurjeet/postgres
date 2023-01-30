@@ -1,0 +1,160 @@
+Process:               postgres [25822]
+Path:                  /Users/USER/*/postgres
+Identifier:            postgres
+Version:               0
+Code Type:             X86-64 (Native)
+Parent Process:        postgres [25661]
+Responsible:           iTerm2 [520]
+User ID:               502
+
+Date/Time:             2023-01-29 12:25:59.307 -0800
+OS Version:            Mac OS X 10.15.7 (19H2026)
+Report Version:        12
+Bridge OS Version:     6.6 (19P6064)
+Anonymous UUID:        F5DD10BF-3BC6-C446-7EEF-7CC83BD2F534
+
+Sleep/Wake UUID:       33F56260-1522-4584-8C88-B21E4903D01A
+
+Time Awake Since Boot: 200000 seconds
+Time Since Wake:       3100 seconds
+
+System Integrity Protection: enabled
+
+Crashed Thread:        0  Dispatch queue: com.apple.main-thread
+
+Exception Type:        EXC_BAD_ACCESS (SIGSEGV)
+Exception Codes:       KERN_INVALID_ADDRESS at 0x000000000000007e
+Exception Note:        EXC_CORPSE_NOTIFY
+
+Termination Signal:    Segmentation fault: 11
+Termination Reason:    Namespace SIGNAL, Code 0xb
+Terminating Process:   exc handler [25822]
+
+VM Regions Near 0x7e:
+--> 
+    __TEXT                 0000000108045000-0000000108ae9000 [ 10.6M] r-x/r-x SM=COW  /Users/USER/*
+
+Application Specific Information:
+crashed on child side of fork pre-exec
+
+Thread 0 Crashed:: Dispatch queue: com.apple.main-thread
+0   postgres                      	0x00000001088ad650 pg_detoast_datum_packed + 16 (fmgr.c:1853)
+1   postgres                      	0x000000010882d014 generate_series_timestamptz_internal + 132 (timestamp.c:5965)
+2   postgres                      	0x000000010882cf85 generate_series_timestamptz + 21 (timestamp.c:5939)
+3   postgres                      	0x00000001083a4f32 ExecMakeFunctionResultSet + 658 (execSRF.c:625)
+4   postgres                      	0x00000001083ea9ba ExecProjectSRF + 314 (nodeProjectSet.c:175)
+5   postgres                      	0x00000001083ea705 ExecProjectSet + 277 (nodeProjectSet.c:105)
+6   postgres                      	0x00000001083a0b22 ExecProcNodeFirst + 82 (execProcnode.c:464)
+7   postgres                      	0x00000001083d78e2 ExecProcNode + 50 (executor.h:262)
+8   postgres                      	0x00000001083d6c93 ExecLimit + 275 (nodeLimit.c:96)
+9   postgres                      	0x00000001083a0b22 ExecProcNodeFirst + 82 (execProcnode.c:464)
+10  postgres                      	0x0000000108398212 ExecProcNode + 50 (executor.h:262)
+11  postgres                      	0x00000001083933b1 ExecutePlan + 177 (execMain.c:1633)
+12  postgres                      	0x000000010839328b standard_ExecutorRun + 587 (execMain.c:378)
+13  postgres                      	0x0000000108393031 ExecutorRun + 97 (execMain.c:309)
+14  postgres                      	0x000000010867d985 PortalRunSelect + 309 (pquery.c:926)
+15  postgres                      	0x000000010867d331 PortalRun + 817 (pquery.c:768)
+16  postgres                      	0x0000000108678553 exec_simple_query + 1539 (postgres.c:1245)
+17  postgres                      	0x00000001086775e4 PostgresMain + 2324 (postgres.c:4567)
+18  postgres                      	0x0000000108580d66 BackendRun + 54
+19  postgres                      	0x000000010857e57a BackendStartup + 538 (postmaster.c:4187)
+20  postgres                      	0x000000010857bd4c ServerLoop + 364 (postmaster.c:1779)
+21  postgres                      	0x000000010857a942 PostmasterMain + 6850 (postmaster.c:1463)
+22  postgres                      	0x000000010842f456 main + 822
+23  libdyld.dylib                 	0x00007fff73215cc9 start + 1
+
+Thread 0 crashed with X86 Thread State (64-bit):
+  rax: 0x000000000000007e  rbx: 0x0000000000000000  rcx: 0x00007fa881012f10  rdx: 0x0000000000000002
+  rdi: 0x000000000000007e  rsi: 0x00007ffee7bb8c78  rbp: 0x00007ffee7bb8b20  rsp: 0x00007ffee7bb8b10
+   r8: 0x0000000000000003   r9: 0x0000000000000000  r10: 0x00007fa88481da60  r11: 0x0000000000000001
+  r12: 0x0000000000000000  r13: 0x0000000000000000  r14: 0x0000000000000000  r15: 0x0000000000000000
+  rip: 0x00000001088ad650  rfl: 0x0000000000010202  cr2: 0x000000000000007e
+  
+Logical CPU:     10
+Error Code:      0x00000004 (no mapping for user data read)
+Trap Number:     14
+
+
+Binary Images:
+       0x108045000 -        0x108ae8ff3 +postgres (0) <37FC20C1-A18B-390E-9132-2DBA7060CB1D> /Users/USER/*/postgres
+       0x108e8b000 -        0x108edafff +libssl.1.1.dylib (0) <FA130736-4E1F-3071-85CE-160BB35DA884> /usr/local/opt/openssl@1.1/lib/libssl.1.1.dylib
+       0x108f0b000 -        0x1090ca65b +libcrypto.1.1.dylib (0) <69317666-6EEC-3B34-B2FA-8CDA84C5CAB2> /usr/local/opt/openssl@1.1/lib/libcrypto.1.1.dylib
+       0x1152c0000 -        0x115352267  dyld (750.7) <9F48F7F8-94D0-3793-99B7-DDEF657EF956> /usr/lib/dyld
+    0x7fff701f8000 -     0x7fff701f9fff  libSystem.B.dylib (1281.100.1) <5A20AE6C-BF4D-3689-B7D2-19F0721F6375> /usr/lib/libSystem.B.dylib
+    0x7fff704de000 -     0x7fff70530fff  libc++.1.dylib (902.1) <59A8239F-C28A-3B59-B8FA-11340DC85EDC> /usr/lib/libc++.1.dylib
+    0x7fff70531000 -     0x7fff70546ffb  libc++abi.dylib (902) <E692F14F-C65E-303B-9921-BB7E97D77855> /usr/lib/libc++abi.dylib
+    0x7fff7205a000 -     0x7fff7208dfde  libobjc.A.dylib (787.1) <6DF81160-5E7F-3E31-AA1E-C875E3B98AF6> /usr/lib/libobjc.A.dylib
+    0x7fff72736000 -     0x7fff72748ff3  libz.1.dylib (76.0.1) <E3495313-4CFF-34C4-AD9F-5DE24F66E15D> /usr/lib/libz.1.dylib
+    0x7fff72ff7000 -     0x7fff72ffcff3  libcache.dylib (83) <AF488D13-9E89-35E0-B078-BE37CC5B8586> /usr/lib/system/libcache.dylib
+    0x7fff72ffd000 -     0x7fff73008fff  libcommonCrypto.dylib (60165.120.1) <C7912BE5-993E-3581-B2A0-6AABDC8C5562> /usr/lib/system/libcommonCrypto.dylib
+    0x7fff73009000 -     0x7fff73010fff  libcompiler_rt.dylib (101.2) <49B8F644-5705-3F16-BBE0-6FFF9B17C36E> /usr/lib/system/libcompiler_rt.dylib
+    0x7fff73011000 -     0x7fff7301aff7  libcopyfile.dylib (166.40.1) <3C481225-21E7-370A-A30E-0CCFDD64A92C> /usr/lib/system/libcopyfile.dylib
+    0x7fff7301b000 -     0x7fff730adfdb  libcorecrypto.dylib (866.140.2) <E9AAA2A6-D0D4-328A-BEA2-4DC5E513BA30> /usr/lib/system/libcorecrypto.dylib
+    0x7fff731ba000 -     0x7fff731faff0  libdispatch.dylib (1173.100.2) <CD9C059C-91D9-30E8-8926-5B9CD0D5D4F5> /usr/lib/system/libdispatch.dylib
+    0x7fff731fb000 -     0x7fff73231fff  libdyld.dylib (750.7) <AB99C9EE-7127-3451-89AB-339F8F2CEE61> /usr/lib/system/libdyld.dylib
+    0x7fff73232000 -     0x7fff73232ffb  libkeymgr.dylib (30) <DB3337BE-01CA-3425-BD0C-87774FC0CDC0> /usr/lib/system/libkeymgr.dylib
+    0x7fff73240000 -     0x7fff73240ff7  liblaunch.dylib (1738.140.3) <E2CFD17D-F36C-3734-8F37-16798799EF9E> /usr/lib/system/liblaunch.dylib
+    0x7fff73241000 -     0x7fff73246ff7  libmacho.dylib (959.0.1) <AA613A9C-961A-3B67-B696-4622FA59FC4E> /usr/lib/system/libmacho.dylib
+    0x7fff73247000 -     0x7fff73249ff3  libquarantine.dylib (110.40.6) <6CADF28C-2F20-3FA5-9FB9-49EAB0FD2489> /usr/lib/system/libquarantine.dylib
+    0x7fff7324a000 -     0x7fff7324bff7  libremovefile.dylib (48) <7C7EFC79-BD24-33EF-B073-06AED234593E> /usr/lib/system/libremovefile.dylib
+    0x7fff7324c000 -     0x7fff73263ff3  libsystem_asl.dylib (377.60.4) <BDE4E1E6-BB8F-3EAC-A9CD-53B9FBD96554> /usr/lib/system/libsystem_asl.dylib
+    0x7fff73264000 -     0x7fff73264ff7  libsystem_blocks.dylib (74) <0D53847E-AF5F-3ACF-B51F-A15DEA4DEC58> /usr/lib/system/libsystem_blocks.dylib
+    0x7fff73265000 -     0x7fff732ecfff  libsystem_c.dylib (1353.100.4) <BCD3F031-4A3F-32CF-AB9A-D6EE7A7499D4> /usr/lib/system/libsystem_c.dylib
+    0x7fff732ed000 -     0x7fff732f0ffb  libsystem_configuration.dylib (1061.141.2) <393137B7-3631-3450-B6F4-95EECD3ADDFF> /usr/lib/system/libsystem_configuration.dylib
+    0x7fff732f1000 -     0x7fff732f4fff  libsystem_coreservices.dylib (114.1) <72857ADA-AA97-398B-B089-F50B2E89064B> /usr/lib/system/libsystem_coreservices.dylib
+    0x7fff732f5000 -     0x7fff732fdfff  libsystem_darwin.dylib (1353.100.4) <19242BF1-BAF6-3DF0-AAD3-93E3E0870DBE> /usr/lib/system/libsystem_darwin.dylib
+    0x7fff732fe000 -     0x7fff73305fff  libsystem_dnssd.dylib (1096.100.3) <EBB4C2C2-E031-3094-B40A-E67BF261D295> /usr/lib/system/libsystem_dnssd.dylib
+    0x7fff73306000 -     0x7fff73307ffb  libsystem_featureflags.dylib (17) <29FD922A-EC2C-3F25-BCCC-B58D716E60EC> /usr/lib/system/libsystem_featureflags.dylib
+    0x7fff73308000 -     0x7fff73355ff7  libsystem_info.dylib (538.1) <D057695A-F11C-3863-971C-EA1EBF8662B1> /usr/lib/system/libsystem_info.dylib
+    0x7fff73356000 -     0x7fff73382ff7  libsystem_kernel.dylib (6153.141.66) <FF081F3A-F653-3F8F-9E64-9F34792EEDB3> /usr/lib/system/libsystem_kernel.dylib
+    0x7fff73383000 -     0x7fff733cafff  libsystem_m.dylib (3178) <00F331F1-0D09-39B3-8736-1FE90E64E903> /usr/lib/system/libsystem_m.dylib
+    0x7fff733cb000 -     0x7fff733f2fff  libsystem_malloc.dylib (283.100.6) <8549294E-4C53-36EB-99F3-584A7393D8D5> /usr/lib/system/libsystem_malloc.dylib
+    0x7fff733f3000 -     0x7fff73400ffb  libsystem_networkextension.dylib (1095.140.2) <F06C65C5-2CBE-313C-96E1-A09240F9FE57> /usr/lib/system/libsystem_networkextension.dylib
+    0x7fff73401000 -     0x7fff7340aff7  libsystem_notify.dylib (241.100.2) <FA22F928-D91B-3AA5-96BB-3186AC0FB264> /usr/lib/system/libsystem_notify.dylib
+    0x7fff7340b000 -     0x7fff73413fef  libsystem_platform.dylib (220.100.1) <009A7C1F-313A-318E-B9F2-30F4C06FEA5C> /usr/lib/system/libsystem_platform.dylib
+    0x7fff73414000 -     0x7fff7341efff  libsystem_pthread.dylib (416.100.3) <62CB1A98-0B8F-31E7-A02B-A1139927F61D> /usr/lib/system/libsystem_pthread.dylib
+    0x7fff7341f000 -     0x7fff73423ff3  libsystem_sandbox.dylib (1217.141.9) <75C7915D-19C4-3F32-B320-394BA4B18655> /usr/lib/system/libsystem_sandbox.dylib
+    0x7fff73424000 -     0x7fff73426fff  libsystem_secinit.dylib (62.100.2) <F80872AA-E1FD-3D7E-8729-467656EC6561> /usr/lib/system/libsystem_secinit.dylib
+    0x7fff73427000 -     0x7fff7342effb  libsystem_symptoms.dylib (1238.120.2) <702D0910-5C34-3D43-9631-8BD215DE4FE1> /usr/lib/system/libsystem_symptoms.dylib
+    0x7fff7342f000 -     0x7fff73445ff2  libsystem_trace.dylib (1147.120.1) <BC141783-66D9-3137-A783-211B38E49ADB> /usr/lib/system/libsystem_trace.dylib
+    0x7fff73447000 -     0x7fff7344cff7  libunwind.dylib (35.4) <42B7B509-BAFE-365B-893A-72414C92F5BF> /usr/lib/system/libunwind.dylib
+    0x7fff7344d000 -     0x7fff73482ffe  libxpc.dylib (1738.140.3) <8DA7D88F-AE2F-3BCF-8426-8D041E57A9AA> /usr/lib/system/libxpc.dylib
+
+External Modification Summary:
+  Calls made by other processes targeting this process:
+    task_for_pid: 0
+    thread_create: 0
+    thread_set_state: 0
+  Calls made by this process:
+    task_for_pid: 0
+    thread_create: 0
+    thread_set_state: 0
+  Calls made by all processes on this machine:
+    task_for_pid: 47462522
+    thread_create: 0
+    thread_set_state: 0
+
+VM Region Summary:
+ReadOnly portion of Libraries: Total=409.8M resident=0K(0%) swapped_out_or_unallocated=409.8M(100%)
+Writable regions: Total=318.5M written=0K(0%) resident=0K(0%) swapped_out=0K(0%) unallocated=318.5M(100%)
+ 
+                                VIRTUAL   REGION 
+REGION TYPE                        SIZE    COUNT (non-coalesced) 
+===========                     =======  ======= 
+Kernel Alloc Once                    8K        1 
+MALLOC                           110.4M       38 
+MALLOC guard page                   16K        3 
+STACK GUARD                          4K        1 
+Stack                             64.0M        1 
+VM_ALLOCATE                      143.7M        4 
+__DATA                             964K       45 
+__DATA_CONST                       356K        4 
+__LINKEDIT                       392.4M        7 
+__OBJC_RO                         32.3M        1 
+__OBJC_RW                         1908K        2 
+__TEXT                            17.4M       43 
+shared memory                       12K        3 
+===========                     =======  ======= 
+TOTAL                            763.4M      153 
+
+

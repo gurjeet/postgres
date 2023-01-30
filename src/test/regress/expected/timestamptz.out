@@ -2461,6 +2461,13 @@ select * from generate_series('2020-01-01 00:00'::timestamptz,
 ERROR:  step size cannot equal zero
 -- Interval crossing time shift for Europe/Warsaw timezone (with DST)
 SET TimeZone to 'UTC';
+SELECT date_add('2022-10-30 00:00:00+01'::timestamptz,
+                '1 day'::interval);
+           date_add           
+------------------------------
+ Sun Oct 30 23:00:00 2022 UTC
+(1 row)
+
 SELECT date_add('2021-10-31 00:00:00+02'::timestamptz,
                 '1 day'::interval,
                 'Europe/Warsaw');
@@ -2469,12 +2476,21 @@ SELECT date_add('2021-10-31 00:00:00+02'::timestamptz,
  Sun Oct 31 23:00:00 2021 UTC
 (1 row)
 
-SELECT date_add('2022-10-30 00:00:00+01'::timestamptz,
-                '1 day'::interval,
-                'Europe/London');
-           date_add           
+(1 row)
+
+SELECT date_subtract('2022-10-30 00:00:00+01'::timestamptz,
+                     '1 day'::interval);
+        date_subtract         
 ------------------------------
- Mon Oct 31 00:00:00 2022 UTC
+ Fri Oct 28 23:00:00 2022 UTC
+(1 row)
+
+SELECT date_subtract('2021-10-31 00:00:00+02'::timestamptz,
+                     '1 day'::interval,
+                     'Europe/Warsaw');
+        date_subtract         
+------------------------------
+ Fri Oct 29 22:00:00 2021 UTC
 (1 row)
 
 SELECT * FROM generate_series('2020-12-31 23:00:00+00'::timestamptz,
