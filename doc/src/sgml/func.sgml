@@ -9233,7 +9233,7 @@ SELECT regexp_match('abc01234xyz', '(?:(.*?)(\d+)(.*)){1,1}');
 
        <row>
         <entry role="func_table_entry"><para role="func_signature">
-         <function>date_add</function> ( <type>timestamp with time zone</type>, <type>interval</type><optional>, <type>text</type></optional> )
+         <function>date_add</function> ( <type>timestamp with time zone</type>, <type>interval</type> <optional>, <type>text</type> </optional> )
          <returnvalue>timestamp with time zone</returnvalue>
         </para>
         <para>
@@ -9296,7 +9296,7 @@ SELECT regexp_match('abc01234xyz', '(?:(.*?)(\d+)(.*)){1,1}');
 
        <row>
         <entry role="func_table_entry"><para role="func_signature">
-         <function>date_subtract</function> ( <type>timestamp with time zone</type>, <type>interval</type><optional>, <type>text</type></optional> )
+         <function>date_subtract</function> ( <type>timestamp with time zone</type>, <type>interval</type> <optional>, <type>text</type> </optional> )
          <returnvalue>timestamp with time zone</returnvalue>
         </para>
         <para>
