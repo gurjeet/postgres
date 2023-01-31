@@ -5967,7 +5967,9 @@ generate_series_timestamptz_internal(FunctionCallInfo fcinfo)
 		TimestampTz start = PG_GETARG_TIMESTAMPTZ(0);
 		TimestampTz finish = PG_GETARG_TIMESTAMPTZ(1);
 		Interval   *step = PG_GETARG_INTERVAL_P(2);
-		text	   *zone = PG_ARGISNULL(3) ? NULL : PG_GETARG_TEXT_PP(3);
+		text	   *zone = (PG_NARGS() == 4 && !PG_ARGISNULL(3))
+							? PG_GETARG_TEXT_PP(3) : NULL;
+
 		MemoryContext	oldcontext;
 		const Interval	interval_zero = {0};
 
