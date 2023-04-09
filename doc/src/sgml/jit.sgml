@@ -53,7 +53,7 @@
    </para>
    <para>
     Expression evaluation is used to evaluate <literal>WHERE</literal>
-    clauses, target lists, aggregates and projections. It can be accelerated
+    clauses, target lists, aggregates, and projections. It can be accelerated
     by generating code specific to each case.
    </para>
    <para>
