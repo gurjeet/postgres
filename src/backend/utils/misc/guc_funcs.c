@@ -118,7 +118,7 @@ ExecSetVariableStmt(VariableSetStmt *stmt, bool isTopLevel)
 					else if (strcmp(item->defname, "transaction_deferrable") == 0)
 						SetPGVariable("default_transaction_deferrable",
 									  list_make1(item->arg), stmt->is_local);
-					else if (strcmp(item->defname, "default_transaction_committable") == 0)
+					else if (strcmp(item->defname, "transaction_committable") == 0)
 						SetPGVariable("default_transaction_committable",
 									  list_make1(item->arg), stmt->is_local);
 					else
