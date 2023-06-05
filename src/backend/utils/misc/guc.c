@@ -1533,7 +1533,7 @@ InitializeGUCOptions(void)
 					PGC_POSTMASTER, PGC_S_OVERRIDE);
 	SetConfigOption("transaction_deferrable", "no",
 					PGC_POSTMASTER, PGC_S_OVERRIDE);
-	SetConfigOption("transaction_committable", "no",
+	SetConfigOption("transaction_committable", "yes",
 					PGC_POSTMASTER, PGC_S_OVERRIDE);
 
 	/*

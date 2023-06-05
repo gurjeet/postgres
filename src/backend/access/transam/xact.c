@@ -3892,9 +3892,9 @@ PrepareTransactionBlock(const char *gid)
  * We do it this way because it's not convenient to change memory context,
  * resource owner, etc while executing inside a Portal.
  *
- * When ending an otherwise healthy transaction, if the user has previously
- * declared the transaction uncommittable, we emit a warning and treat it as a
- * ROLLBACK, instead.
+ * When ending a live transaction, if the user has previously declared the
+ * transaction uncommittable, we emit a warning and treat it as a ROLLBACK,
+ * instead.
  */
 bool
 EndTransactionBlock(bool chain)
