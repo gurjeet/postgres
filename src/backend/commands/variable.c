@@ -650,7 +650,10 @@ check_transaction_committable(bool *newval, void **extra, GucSource source)
 	 * attempt to set transaction_committable = true was rejected?
 	 */
 	if (XactCommittable == false && *newval == true)
+	{
+		elog(WARNING, "cannot make transaction committable");
 		return false;
+	}
 
 	return true;
 }
