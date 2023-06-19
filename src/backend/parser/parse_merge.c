@@ -209,6 +209,8 @@ transformMergeStmt(ParseState *pstate, MergeStmt *stmt)
 					   pstate->p_target_nsitem->p_names->aliasname),
 				errdetail("The name is used both as MERGE target table and data source."));
 
+	qry->returningList = transformReturningList(pstate, stmt->returningList);
+
 	/*
 	 * There's no need for a targetlist here; it'll be set up by
 	 * preprocess_targetlist later.

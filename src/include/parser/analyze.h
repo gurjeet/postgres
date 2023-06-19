@@ -59,5 +59,6 @@ extern List *BuildOnConflictExcludedTargetlist(Relation targetrel,
 											   Index exclRelIndex);
 
 extern SortGroupClause *makeSortGroupClauseForSetOp(Oid rescoltype, bool require_hash);
+extern List *transformReturningList(ParseState *pstate, List *returningList);
 
 #endif							/* ANALYZE_H */

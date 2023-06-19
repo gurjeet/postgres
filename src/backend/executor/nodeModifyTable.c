@@ -2710,7 +2710,7 @@ ExecOnConflictUpdate(ModifyTableContext *context,
  */
 static TupleTableSlot *
 ExecMerge(ModifyTableContext *context, ResultRelInfo *resultRelInfo,
-		  ItemPointer tupleid, bool canSetTag)
+		  ItemPointer tupleid, HeapTuple oldtuple, TupleTableSlot *slot, bool canSetTag)
 {
 	bool		matched;
 
@@ -2769,7 +2769,10 @@ ExecMerge(ModifyTableContext *context, ResultRelInfo *resultRelInfo,
 	if (!matched)
 		ExecMergeNotMatched(context, resultRelInfo, canSetTag);
 
-	/* No RETURNING support yet */
+	/* Process RETURNING if present */
+	if (resultRelInfo->ri_projectReturning)
+		result = ExecProcessReturning(resultRelInfo, slot, context->planSlot);
+
 	return NULL;
 }
 
@@ -3830,6 +3833,10 @@ ExecModifyTable(PlanState *pstate)
 				break;
 
 			case CMD_MERGE:
+				/* Initialize projection info if first time for this table */
+				if (unlikely(!resultRelInfo->ri_projectNewInfoValid))
+					ExecInitUpdateProjection(node, resultRelInfo);
+
 				slot = ExecMerge(&context, resultRelInfo, tupleid, node->canSetTag);
 				break;
 
