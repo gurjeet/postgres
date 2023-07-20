@@ -845,8 +845,8 @@ typedef NameData *Name;
 #elif defined(FRONTEND)
 
 #include <assert.h>
-#define Assert(p) assert(p)
-#define AssertMacro(p)	((void) assert(p))
+#define Assert(p) assert(likely(p))
+#define AssertMacro(p)	((void) assert(likely(p)))
 
 #else							/* USE_ASSERT_CHECKING && !FRONTEND */
 
@@ -856,7 +856,7 @@ typedef NameData *Name;
  */
 #define Assert(condition) \
 	do { \
-		if (!(condition)) \
+		if (!(likely(condition))) \
 			ExceptionalCondition(#condition, __FILE__, __LINE__); \
 	} while (0)
 
@@ -867,7 +867,7 @@ typedef NameData *Name;
  *		#define foo(x) (AssertMacro(x != 0), bar(x))
  */
 #define AssertMacro(condition) \
-	((void) ((condition) || \
+	((void) ((likely(condition)) || \
 			 (ExceptionalCondition(#condition, __FILE__, __LINE__), 0)))
 
 #endif							/* USE_ASSERT_CHECKING && !FRONTEND */
@@ -1228,7 +1228,7 @@ typedef union PGAlignedXLogBlock
 /*
  * Macro that allows to cast constness and volatile away from an expression, but doesn't
  * allow changing the underlying type.  Enforcement of the latter
- * currently only works for gcc like compilers.
+ * currently only works for gcc-like compilers.
  *
  * Please note IT IS NOT SAFE to cast constness away if the result will ever
  * be modified (it would be undefined behaviour). Doing so anyway can cause
