@@ -27,6 +27,7 @@
 #include "catalog/pg_amop.h"
 #include "catalog/pg_amproc.h"
 #include "catalog/pg_auth_members.h"
+#include "catalog/pg_auth_password.h"
 #include "catalog/pg_authid.h"
 #include "catalog/pg_cast.h"
 #include "catalog/pg_collation.h"
@@ -213,8 +214,24 @@ static const struct cachedesc cacheinfo[] = {
 		KEY(Anum_pg_authid_oid),
 		8
 	},
+<<<<<<< HEAD
 	[CASTSOURCETARGET] = {
 		CastRelationId,
+=======
+	{AuthPasswordRelationId,			/* AUTHPASSWORDNAME */
+		AuthPasswordRoleOidIndexId,
+		2,
+		{
+			Anum_pg_auth_password_roleid,
+			Anum_pg_auth_password_name,
+			0,
+			0
+		},
+		8
+	},
+	{
+		CastRelationId,			/* CASTSOURCETARGET */
+>>>>>>> 9d551e8e76 (Patch v3)
 		CastSourceTargetIndexId,
 		KEY(Anum_pg_cast_castsource,
 			Anum_pg_cast_casttarget),

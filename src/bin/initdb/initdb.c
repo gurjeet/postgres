@@ -1566,11 +1566,26 @@ bootstrap_template1(void)
 static void
 setup_auth(FILE *cmdfd)
 {
+<<<<<<< HEAD
 	/*
 	 * The authid table shouldn't be readable except through views, to ensure
 	 * passwords are not publicly visible.
 	 */
 	PG_CMD_PUTS("REVOKE ALL ON pg_authid FROM public;\n\n");
+=======
+	const char *const *line;
+	static const char *const pg_authid_setup[] = {
+		/*
+		 * The authid table shouldn't be readable except through views, to
+		 * ensure passwords are not publicly visible.
+		 */
+		"REVOKE ALL ON pg_auth_password FROM public;\n\n",
+		NULL
+	};
+
+	for (line = pg_authid_setup; *line != NULL; line++)
+		PG_CMD_PUTS(*line);
+>>>>>>> 9d551e8e76 (Patch v3)
 
 	if (superuser_password)
 		PG_CMD_PRINTF("ALTER USER \"%s\" WITH PASSWORD E'%s';\n\n",
