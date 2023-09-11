@@ -25,11 +25,16 @@ extern PGDLLIMPORT int scram_sha_256_iterations;
 extern PGDLLIMPORT const pg_be_sasl_mech pg_be_scram_mech;
 
 /* Routines to handle and check SCRAM-SHA-256 secret */
+<<<<<<< HEAD
 extern char *pg_be_scram_build_secret(const char *password);
 extern bool parse_scram_secret(const char *secret,
 							   int *iterations,
 							   pg_cryptohash_type *hash_type,
 							   int *key_length, char **salt,
+=======
+extern char *pg_be_scram_build_secret(const char *password, const char *salt);
+extern bool parse_scram_secret(const char *secret, int *iterations, char **salt,
+>>>>>>> 9d551e8e76 (Patch v3)
 							   uint8 *stored_key, uint8 *server_key);
 extern bool scram_verify_plain_password(const char *username,
 										const char *password, const char *secret);
