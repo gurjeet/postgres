@@ -202,11 +202,13 @@ validate_and_get_salt(char *rolename, char **salt, const char **logdetail)
 			continue; /* md5 uses rolename as salt so it is always the same and plaintext has no salt */
 		else if (passtype == PASSWORD_TYPE_SCRAM_SHA_256) {
 				int			iterations;
-				uint8		stored_key[SCRAM_KEY_LEN];
-				uint8		server_key[SCRAM_KEY_LEN];
+				int			key_length = 0;
+				pg_cryptohash_type hash_type;
+				uint8		stored_key[SCRAM_MAX_KEY_LEN];
+				uint8		server_key[SCRAM_MAX_KEY_LEN];
 
-				parse_scram_secret(current_secrets[i], &iterations, &salt1,
-									stored_key, server_key);
+				parse_scram_secret(current_secrets[i], &iterations, &hash_type, &key_length,
+									&salt1, stored_key, server_key);
 
 				if (salt2 != NULL) {
 					if (strcmp(salt1, salt2)) {
