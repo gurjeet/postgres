@@ -214,24 +214,15 @@ static const struct cachedesc cacheinfo[] = {
 		KEY(Anum_pg_authid_oid),
 		8
 	},
-<<<<<<< HEAD
-	[CASTSOURCETARGET] = {
-		CastRelationId,
-=======
-	{AuthPasswordRelationId,			/* AUTHPASSWORDNAME */
+	[AUTHPASSWORDNAME] = {
+		AuthPasswordRelationId,
 		AuthPasswordRoleOidIndexId,
-		2,
-		{
-			Anum_pg_auth_password_roleid,
-			Anum_pg_auth_password_name,
-			0,
-			0
-		},
+		KEY(Anum_pg_auth_password_roleid,
+			Anum_pg_auth_password_name),
 		8
 	},
-	{
-		CastRelationId,			/* CASTSOURCETARGET */
->>>>>>> 9d551e8e76 (Patch v3)
+	[CASTSOURCETARGET] = {
+		CastRelationId,
 		CastSourceTargetIndexId,
 		KEY(Anum_pg_cast_castsource,
 			Anum_pg_cast_casttarget),
