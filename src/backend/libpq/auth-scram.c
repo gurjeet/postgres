@@ -134,8 +134,8 @@ typedef enum
 
 typedef struct
 {
-	uint8		StoredKey[SCRAM_KEY_LEN];
-	uint8		ServerKey[SCRAM_KEY_LEN];
+	uint8		StoredKey[SCRAM_MAX_KEY_LEN];
+	uint8		ServerKey[SCRAM_MAX_KEY_LEN];
 } scram_secret;
 
 
@@ -1188,7 +1188,7 @@ verify_client_proof(scram_state *state)
 			pg_hmac_update(ctx,
 						(uint8 *) state->client_final_message_without_proof,
 						strlen(state->client_final_message_without_proof)) < 0 ||
-			pg_hmac_final(ctx, ClientSignature, istate->key_length) < 0)
+			pg_hmac_final(ctx, ClientSignature, state->key_length) < 0)
 		{
 			elog(LOG, "could not calculate client signature");
 			pg_hmac_free(ctx);

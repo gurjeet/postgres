@@ -24,7 +24,6 @@
 #include "access/xlog.h"
 #include "access/xlogprefetcher.h"
 #include "catalog/pg_authid.h"
-#include "commands/variable.h"
 #include "commands/user.h"
 #include "common/string.h"
 #include "mb/pg_wchar.h"
