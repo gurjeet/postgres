@@ -1293,17 +1293,14 @@ check_password_duration(char **newval, void **extra, GucSource source)
 		return false;
 	}
 
-	new_interval = malloc(sizeof(Interval));
+	new_interval = guc_malloc(LOG, sizeof(Interval));
 	memcpy(new_interval, interval, sizeof(Interval));
 	pfree(interval);
 
 	/*
 	 * Pass back data for assign_password_validity to use
 	 */
-	*extra = malloc(sizeof(Interval *));
-	if (!*extra)
-		return false;
-	*((Interval **) *extra) = new_interval;
+	*extra = (void*) new_interval;
 
 	return true;
 }
@@ -1317,7 +1314,7 @@ assign_password_duration(const char *newval, void *extra)
 	if (extra == NULL)
 		default_password_duration = NULL;
 	else
-		default_password_duration = *((Interval **) extra);
+		default_password_duration = (Interval *) extra;
 }
 
 /*
