@@ -94,7 +94,7 @@ GrantRoleOptions createrole_self_grant_options;
 Interval *default_password_duration = NULL;
 
 /* default password name */
-const char* default_passname = "__def__";
+static const char* default_password_name = "__def__";
 
 /* Hook to check passwords in CreateRole() and AlterRole() */
 check_password_hook_type check_password_hook = NULL;
@@ -133,45 +133,7 @@ have_createrole_privilege(void)
 	return has_createrole_privilege(GetUserId());
 }
 
-/*
- * Is the role able to log in
-*/
-bool
-is_role_valid(const char *rolename, const char **logdetail)
-{
-	HeapTuple	roleTup;
-	Datum		datum;
-	bool		isnull;
-	TimestampTz vuntil = 0;
-
-	/* Get role info from pg_authid */
-	roleTup = SearchSysCache1(AUTHNAME, PointerGetDatum(rolename));
-	if (!HeapTupleIsValid(roleTup))
-	{
-		*logdetail = psprintf(_("Role \"%s\" does not exist."),
-							  rolename);
-		return false;			/* no such user */
-	}
-
-	datum = SysCacheGetAttr(AUTHNAME, roleTup,
-							Anum_pg_authid_rolvaliduntil, &isnull);
-	ReleaseSysCache(roleTup);
-
-	if (!isnull)
-		vuntil = DatumGetTimestampTz(datum);
-
-	if (!isnull && vuntil < GetCurrentTimestamp())
-	{
-		*logdetail = psprintf(_("User \"%s\" has an expired password."), rolename);
-		return false;
-	}
-
-	return true;
-}
-
-
-static
-bool
+static bool
 validate_and_get_salt(char *rolename, char **salt, const char **logdetail)
 {
 	char	  **current_secrets;
@@ -699,7 +661,7 @@ CreateRole(ParseState *pstate, CreateRoleStmt *stmt)
 								DirectFunctionCall1(namein, CStringGetDatum(passname));
 			else
 				new_password_record[Anum_pg_auth_password_name - 1] =
-								DirectFunctionCall1(namein, CStringGetDatum(default_passname));
+								DirectFunctionCall1(namein, CStringGetDatum(default_password_name));
 
 			/* open password table and insert it. */
 			pg_auth_password_rel = table_open(AuthPasswordRelationId, RowExclusiveLock);
@@ -1207,7 +1169,7 @@ AlterRole(ParseState *pstate, AlterRoleStmt *stmt)
 						DirectFunctionCall1(namein, CStringGetDatum(passname));
 				else
 					new_password_record[Anum_pg_auth_password_name - 1] =
-						DirectFunctionCall1(namein, CStringGetDatum(default_passname));
+						DirectFunctionCall1(namein, CStringGetDatum(default_password_name));
 			}
 		}
 	}
@@ -1248,7 +1210,7 @@ AlterRole(ParseState *pstate, AlterRoleStmt *stmt)
 		if (dpassName)
 			password_tuple = SearchSysCache2(AUTHPASSWORDNAME, ObjectIdGetDatum(roleid), CStringGetDatum(passname));
 		else
-			password_tuple = SearchSysCache2(AUTHPASSWORDNAME, ObjectIdGetDatum(roleid), CStringGetDatum(default_passname));
+			password_tuple = SearchSysCache2(AUTHPASSWORDNAME, ObjectIdGetDatum(roleid), CStringGetDatum(default_password_name));
 
 		if (new_password_record_nulls[Anum_pg_auth_password_password - 1] == true) /* delete existing password */
 		{

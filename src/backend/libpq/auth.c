@@ -590,26 +590,10 @@ ClientAuthentication(Port *port)
 
 		case uaMD5:
 		case uaSCRAM:
-			/*
-			 * check to be sure we are not past rolvaliduntil
-			 */
-			if (!is_role_valid(port->user_name, &logdetail)) {
-				status = STATUS_ERROR;
-				break;
-			}
-
 			status = CheckPWChallengeAuth(port, &logdetail);
 			break;
 
 		case uaPassword:
-			/*
-			 * check to be sure we are not past rolvaliduntil
-			 */
-			if (!is_role_valid(port->user_name, &logdetail)) {
-				status = STATUS_ERROR;
-				break;
-			}
-
 			status = CheckPasswordAuth(port, &logdetail);
 			break;
 
