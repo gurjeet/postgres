@@ -47,31 +47,53 @@ get_role_passwords(const char *role, const char **logdetail, int *num)
 	CatCList   *passlist;
 	int		    i, j = 0, num_valid_passwords = 0;
 
+	*num = 0;
+
 	/* Get role info from pg_authid */
 	roleTup = SearchSysCache1(AUTHNAME, PointerGetDatum(role));
 	if (!HeapTupleIsValid(roleTup))
 	{
 		*logdetail = psprintf(_("Role \"%s\" does not exist."),
 							  role);
-		*num = 0;
 		return NULL;			/* no such user */
+	}
+
+	datum = SysCacheGetAttr(AUTHNAME, roleTup,
+							Anum_pg_authid_rolvaliduntil, &isnull);
+	if (!isnull)
+		vuntil = DatumGetTimestampTz(datum);
+
+	current = GetCurrentTimestamp();
+
+	/*
+	 * Check to be sure we are not past rolvaliduntil
+	 */
+	if (!isnull && vuntil < current)
+	{
+		/*
+		 * Although it is the role that has expired, not one of its passwords,
+		 * below we complain that the password has expired. This is to maintain
+		 * compatibility with external tools that may have come to depend on
+		 * this message when a role expires.
+		 */
+		*logdetail = psprintf(_("User \"%s\" has an expired password."),
+							  role);
+		return NULL;
 	}
 
 	datum = SysCacheGetAttr(AUTHNAME, roleTup, Anum_pg_authid_oid, &isnull);
 	ReleaseSysCache(roleTup);
-	/* Find any existing password that is not the one being updated to get the salt */
+
+	/* Find any existing password that is not the one being updated, to get the salt */
 	passlist = SearchSysCacheList1(AUTHPASSWORDNAME, datum);
 
 	if (passlist->n_members == 0)
 	{
-		*num = 0;
 		*logdetail = psprintf(_("User \"%s\" has no password assigned."),
 							  role);
 		ReleaseCatCacheList(passlist);
 		return NULL;			/* user has no password */
 	}
-
-	current = GetCurrentTimestamp();
 
 	for (i = 0; i < passlist->n_members; i++)
 	{
