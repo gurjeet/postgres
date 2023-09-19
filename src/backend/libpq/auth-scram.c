@@ -138,7 +138,6 @@ typedef struct
 	uint8		ServerKey[SCRAM_MAX_KEY_LEN];
 } scram_secret;
 
-
 typedef struct
 {
 	scram_state_enum state;
@@ -302,12 +301,16 @@ scram_init(Port *port, const char *selected_mech, const char **secrets, const in
 									   state->secrets[i].StoredKey,
 									   state->secrets[i].ServerKey))
 				{
-					if (salt) {
+					if (salt)
+					{
 						/* The stored iterations and salt must match or we cannot proceed, allow failure via mock */
-						if (strcmp(salt, state->salt) || iterations != state->iterations) {
+						if (strcmp(salt, state->salt) || iterations != state->iterations)
+						{
 							ereport(WARNING, (errmsg("inconsistent salt or iterations for user \"%s\"",
-									state->port->user_name)));
+														state->port->user_name)));
 							got_secret = false; /* fail and allow mock creditials to be created */
+							pfree(state->secrets);
+							state->num_secrets = 0;
 							break;
 						}
 					}
@@ -341,6 +344,7 @@ scram_init(Port *port, const char *selected_mech, const char **secrets, const in
 	if (!got_secret)
 	{
 		state->secrets = palloc0(sizeof(scram_secret));
+		state->num_secrets = 1;
 
 		mock_scram_secret(state->port->user_name, &state->hash_type,
 						  &state->iterations, &state->key_length,
@@ -510,13 +514,20 @@ pg_be_scram_build_secret(const char *password, const char *salt)
 	if (rc == SASLPREP_SUCCESS)
 		password = (const char *) prep_password;
 
-	/* Use passed in salt or generate random salt */
+	/* Use passed-in salt, or generate random salt */
 	if (!salt && !pg_strong_random(saltbuf, SCRAM_DEFAULT_SALT_LEN))
+	{
 		ereport(ERROR,
 				(errcode(ERRCODE_INTERNAL_ERROR),
 				 errmsg("could not generate random salt")));
+	}
 	else if (salt)
-		pg_b64_decode(salt, strlen(salt), saltbuf, SCRAM_DEFAULT_SALT_LEN);
+	{
+		if (pg_b64_decode(salt, strlen(salt), saltbuf, SCRAM_DEFAULT_SALT_LEN) == -1)
+			ereport(ERROR,
+					(errcode(ERRCODE_INTERNAL_ERROR),
+					errmsg("could not decode SCRAM salt")));
+	}
 
 	result = scram_build_secret(PG_SHA256, SCRAM_SHA_256_KEY_LEN,
 								saltbuf, SCRAM_DEFAULT_SALT_LEN,
@@ -1174,7 +1185,7 @@ verify_client_proof(scram_state *state)
 	for (j = 0; j < state->num_secrets; j++)
 	{
 		ctx = pg_hmac_create(state->hash_type);
-		elog(LOG, "Trying to verify password %d", j);
+		elog(LOG, "Trying to verify password %d", j); // TODO: Convert to DEBUG2
 
 		if (pg_hmac_init(ctx, state->secrets[j].StoredKey, state->key_length) < 0 ||
 			pg_hmac_update(ctx,
@@ -1190,12 +1201,14 @@ verify_client_proof(scram_state *state)
 						strlen(state->client_final_message_without_proof)) < 0 ||
 			pg_hmac_final(ctx, ClientSignature, state->key_length) < 0)
 		{
-			elog(LOG, "could not calculate client signature");
+			// TODO: Convert to DEBUG2
+			elog(LOG, "could not calculate client signature for secret %d", j);
 			pg_hmac_free(ctx);
 			continue;
 		}
 
-		elog(LOG, "success on %d", j);
+		// TODO: Convert to DEBUG2
+		elog(LOG, "succeeded on %d password", j);
 
 		pg_hmac_free(ctx);
 
@@ -1209,6 +1222,7 @@ verify_client_proof(scram_state *state)
 			elog(ERROR, "could not hash stored key: %s", errstr);
 
 		if (memcmp(client_StoredKey, state->secrets[j].StoredKey, state->key_length) == 0) {
+			// TODO: Convert to DEBUG2
 			elog(LOG, "Moving forward with Password %d", j);
 			state->chosen_secret = j;
 			return true;
