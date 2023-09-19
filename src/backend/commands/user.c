@@ -158,11 +158,13 @@ validate_and_get_salt(char *rolename, char **salt, const char **logdetail)
 		*salt = NULL; /* No existing passwords, allow one to be generated */
 		return true;
 	}
-	for (i = 0; i < num; i++) {
+	for (i = 0; i < num; i++)
+	{
 		passtype = get_password_type(current_secrets[i]);
 		if (passtype == PASSWORD_TYPE_MD5 || passtype == PASSWORD_TYPE_PLAINTEXT)
 			continue; /* md5 uses rolename as salt so it is always the same and plaintext has no salt */
-		else if (passtype == PASSWORD_TYPE_SCRAM_SHA_256) {
+		else if (passtype == PASSWORD_TYPE_SCRAM_SHA_256)
+		{
 				int			iterations;
 				int			key_length = 0;
 				pg_cryptohash_type hash_type;
@@ -172,8 +174,10 @@ validate_and_get_salt(char *rolename, char **salt, const char **logdetail)
 				parse_scram_secret(current_secrets[i], &iterations, &hash_type, &key_length,
 									&salt1, stored_key, server_key);
 
-				if (salt2 != NULL) {
-					if (strcmp(salt1, salt2)) {
+				if (salt2 != NULL)
+				{
+					if (strcmp(salt1, salt2))
+					{
 						*logdetail = psprintf(_("inconsistent salts, clearing password"));
 						*salt = NULL;
 						return false;
@@ -1074,7 +1078,8 @@ AlterRole(ParseState *pstate, AlterRoleStmt *stmt)
 	 */
 
 	passExpiresIn_datum = expires_in_datum(dpassExpiresIn);
-	if (passExpiresIn_datum != PointerGetDatum(NULL)) {
+	if (passExpiresIn_datum != PointerGetDatum(NULL))
+	{
 		new_password_record[Anum_pg_auth_password_expiration - 1] = passExpiresIn_datum;
 		new_password_record_repl[Anum_pg_auth_password_expiration - 1] = true;
 	}
@@ -1214,7 +1219,8 @@ AlterRole(ParseState *pstate, AlterRoleStmt *stmt)
 
 		if (new_password_record_nulls[Anum_pg_auth_password_password - 1] == true) /* delete existing password */
 		{
-			if (HeapTupleIsValid(password_tuple)) {
+			if (HeapTupleIsValid(password_tuple))
+			{
 				CatalogTupleDelete(pg_auth_password_rel, &password_tuple->t_self);
 				ReleaseSysCache(password_tuple);
 			}
@@ -1779,7 +1785,8 @@ RenameRole(const char *oldname, const char *newname)
 
 			/* MD5 uses the username as salt, so just clear it on a rename */
 
-			if (HeapTupleIsValid(passtuple)) {
+			if (HeapTupleIsValid(passtuple))
+			{
 				CatalogTupleDelete(pg_auth_password_rel, &passtuple->t_self);
 				ereport(NOTICE,
 					(errmsg("MD5 password cleared because of role rename")));

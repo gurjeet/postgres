@@ -4014,12 +4014,12 @@ RelationCacheInitializePhase2(void)
 				  Natts_pg_authid, Desc_pg_authid);
 		formrdesc("pg_auth_members", AuthMemRelation_Rowtype_Id, true,
 				  Natts_pg_auth_members, Desc_pg_auth_members);
+		formrdesc("pg_auth_password", AuthPasswordRelation_Rowtype_Id, true,
+				  Natts_pg_auth_password, Desc_pg_auth_password);
 		formrdesc("pg_shseclabel", SharedSecLabelRelation_Rowtype_Id, true,
 				  Natts_pg_shseclabel, Desc_pg_shseclabel);
 		formrdesc("pg_subscription", SubscriptionRelation_Rowtype_Id, true,
 				  Natts_pg_subscription, Desc_pg_subscription);
-		formrdesc("pg_auth_password", AuthPasswordRelation_Rowtype_Id, true,
-				  Natts_pg_auth_password, Desc_pg_auth_password);
 
 #define NUM_CRITICAL_SHARED_RELS	6	/* fix if you change list above */
 	}
@@ -4158,10 +4158,10 @@ RelationCacheInitializePhase3(void)
 							AuthIdRelationId);
 		load_critical_index(AuthMemMemRoleIndexId,
 							AuthMemRelationId);
-		load_critical_index(SharedSecLabelObjectIndexId,
-							SharedSecLabelRelationId);
 		load_critical_index(AuthPasswordRoleOidIndexId,
 							AuthPasswordRelationId);
+		load_critical_index(SharedSecLabelObjectIndexId,
+							SharedSecLabelRelationId);
 
 #define NUM_CRITICAL_SHARED_INDEXES 7	/* fix if you change list above */
 

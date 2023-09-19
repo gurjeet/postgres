@@ -1249,17 +1249,17 @@ check_password_duration(char **newval, void **extra, GucSource source)
 	char	   *val;
 	Interval   *interval;
 
-	if (newval == NULL || *newval == NULL) {
-		extra = NULL;
+	if (*newval == NULL)
 		return true;
-	}
 
-	elog(NOTICE,"Setting password duration to \"%s\"",
-					*newval);
+	/* TODO: Change to DEBUG2 */
+	elog(NOTICE,"Setting password duration to \"%s\"", *newval);
 
 	while (isspace((unsigned char) *valueptr))
 		valueptr++;
-	if (*valueptr != '\'') {
+
+	if (*valueptr != '\'')
+	{
 		val = pstrdup(valueptr);
 	}
 	else
@@ -1289,24 +1289,20 @@ check_password_duration(char **newval, void **extra, GucSource source)
 
 	pfree(val);
 
-	if (!interval) {
+	if (!interval)
 		return false;
-	}
 
 	new_interval = guc_malloc(LOG, sizeof(Interval));
 	memcpy(new_interval, interval, sizeof(Interval));
 	pfree(interval);
 
-	/*
-	 * Pass back data for assign_password_validity to use
-	 */
 	*extra = (void*) new_interval;
 
 	return true;
 }
 
 /*
- * assign_password_validity: GUC assign_hook for timezone
+ * assign_password_validity: GUC assign_hook for password_duration
  */
 void
 assign_password_duration(const char *newval, void *extra)
@@ -1318,15 +1314,16 @@ assign_password_duration(const char *newval, void *extra)
 }
 
 /*
- * show_password_validity: GUC show_hook for timezone
+ * show_password_validity: GUC show_hook for password_duration
  */
 const char *
 show_password_duration(void)
 {
 	const char *intervalout;
-	if (default_password_duration == NULL) {
+
+	if (default_password_duration == NULL)
 		return "";
-	}
+
 	intervalout = DatumGetCString(DirectFunctionCall1(interval_out,
 										PointerGetDatum(default_password_duration)));
 

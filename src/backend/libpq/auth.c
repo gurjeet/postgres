@@ -57,7 +57,7 @@ static void set_authn_id(Port *port, const char *id);
 static int	CheckPasswordAuth(Port *port, const char **logdetail);
 static int	CheckPWChallengeAuth(Port *port, const char **logdetail);
 
-static int	CheckMD5Auth(Port *port, const char **passwords, int num, const char **logdetail);
+static int	CheckMD5Auth(Port *port, const char **passwords, int num_passwords, const char **logdetail);
 
 
 /*----------------------------------------------------------------
@@ -789,7 +789,7 @@ CheckPasswordAuth(Port *port, const char **logdetail)
 {
 	char	   *passwd;
 	int			result = STATUS_ERROR;
-	int			i, num;
+	int			i, num_passwords;
 	char	   **passwords;
 
 	sendAuthRequest(port, AUTH_REQ_PASSWORD, NULL, 0);
@@ -798,16 +798,16 @@ CheckPasswordAuth(Port *port, const char **logdetail)
 	if (passwd == NULL)
 		return STATUS_EOF;		/* client wouldn't send password */
 
-	passwords = get_role_passwords(port->user_name, logdetail, &num);
+	passwords = get_role_passwords(port->user_name, logdetail, &num_passwords);
 	if (passwords != NULL) {
-		for (i = 0; i < num; i++)
+		for (i = 0; i < num_passwords; i++)
 		{
 			result = plain_crypt_verify(port->user_name, passwords[i], passwd,
 										logdetail);
 			if (result == STATUS_OK)
 				break; /* Found a matching password, no need to try any others */
 		}
-		for (i = 0; i < num; i++)
+		for (i = 0; i < num_passwords; i++)
 			pfree(passwords[i]);
 
 		pfree(passwords);
@@ -829,14 +829,14 @@ CheckPWChallengeAuth(Port *port, const char **logdetail)
 {
 	bool		scram_pw_avail = false;
 	int			auth_result = STATUS_ERROR;
-	int			i, num;
+	int			i, num_passwords;
 	char	  **passwords;
 
 	Assert(port->hba->auth_method == uaSCRAM ||
 		   port->hba->auth_method == uaMD5);
 
 	/* First look up the user's passwords. */
-	passwords = get_role_passwords(port->user_name, logdetail, &num);
+	passwords = get_role_passwords(port->user_name, logdetail, &num_passwords);
 
 	/*
 	 * If 'md5' authentication is allowed, decide whether to perform 'md5' or
@@ -848,18 +848,19 @@ CheckPWChallengeAuth(Port *port, const char **logdetail)
 	 * had an MD5 password, CheckSASLAuth() with the SCRAM mechanism will
 	 * fail.
 	 */
-	if (passwords != NULL) {
-		for (i = 0; i < num; i++)
+	if (passwords != NULL)
+	{
+		for (i = 0; i < num_passwords; i++)
 			if (get_password_type(passwords[i]) == PASSWORD_TYPE_SCRAM_SHA_256)
 				scram_pw_avail = true;
 
 		if (port->hba->auth_method == uaMD5 && !scram_pw_avail)
-			auth_result = CheckMD5Auth(port, (const char **) passwords, num, logdetail);
+			auth_result = CheckMD5Auth(port, (const char **) passwords, num_passwords, logdetail);
 		else
-			auth_result = CheckSASLAuth(&pg_be_scram_mech, port, (const char **) passwords, num,
+			auth_result = CheckSASLAuth(&pg_be_scram_mech, port, (const char **) passwords, num_passwords,
 											logdetail);
 
-		for (i = 0; i < num; i++) {
+		for (i = 0; i < num_passwords; i++) {
 
 			if (passwords[i] != NULL)
 				pfree(passwords[i]);
@@ -877,7 +878,7 @@ CheckPWChallengeAuth(Port *port, const char **logdetail)
 }
 
 static int
-CheckMD5Auth(Port *port, const char **passwords, int num, const char **logdetail)
+CheckMD5Auth(Port *port, const char **passwords, int num_passwords, const char **logdetail)
 {
 	char		md5Salt[4];		/* Password salt */
 	char	   *passwd;
@@ -898,7 +899,7 @@ CheckMD5Auth(Port *port, const char **passwords, int num, const char **logdetail
 	if (passwd == NULL)
 		return STATUS_EOF;		/* client wouldn't send password */
 
-	for (i = 0; i < num; i++)
+	for (i = 0; i < num_passwords; i++)
 	{
 		result = md5_crypt_verify(port->user_name, passwords[i], passwd,
 								  md5Salt, 4, logdetail);
