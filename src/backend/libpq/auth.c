@@ -852,7 +852,10 @@ CheckPWChallengeAuth(Port *port, const char **logdetail)
 	{
 		for (i = 0; i < num_passwords; i++)
 			if (get_password_type(passwords[i]) == PASSWORD_TYPE_SCRAM_SHA_256)
+			{
 				scram_pw_avail = true;
+				break;
+			}
 
 		if (port->hba->auth_method == uaMD5 && !scram_pw_avail)
 			auth_result = CheckMD5Auth(port, (const char **) passwords, num_passwords, logdetail);
@@ -860,12 +863,13 @@ CheckPWChallengeAuth(Port *port, const char **logdetail)
 			auth_result = CheckSASLAuth(&pg_be_scram_mech, port, (const char **) passwords, num_passwords,
 											logdetail);
 
-		for (i = 0; i < num_passwords; i++) {
+		for (i = 0; i < num_passwords; i++)
+		{
 
 			if (passwords[i] != NULL)
 				pfree(passwords[i]);
 			else
-				ereport(LOG,
+				ereport(DEBUG2,
 					(errmsg("Password %d was null", i)));
 		}
 		pfree(passwords);
