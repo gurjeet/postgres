@@ -137,8 +137,8 @@ static bool
 validate_and_get_salt(char *rolename, char **salt, const char **logdetail)
 {
 	char	  **current_secrets;
+	int			i, num_secrets;
 	char	   *salt1, *salt2 = NULL;
-	int			i, num;
 	PasswordType passtype;
 
 	if (Password_encryption == PASSWORD_TYPE_MD5)
@@ -152,15 +152,17 @@ validate_and_get_salt(char *rolename, char **salt, const char **logdetail)
 		return true;
 	}
 
-	current_secrets = get_role_passwords(rolename, logdetail, &num);
-	if (num == 0)
+	current_secrets = get_role_passwords(rolename, logdetail, &num_secrets);
+	if (num_secrets == 0)
 	{
 		*salt = NULL; /* No existing passwords, allow one to be generated */
 		return true;
 	}
-	for (i = 0; i < num; i++)
+
+	for (i = 0; i < num_secrets; i++)
 	{
 		passtype = get_password_type(current_secrets[i]);
+
 		if (passtype == PASSWORD_TYPE_MD5 || passtype == PASSWORD_TYPE_PLAINTEXT)
 			continue; /* md5 uses rolename as salt so it is always the same and plaintext has no salt */
 		else if (passtype == PASSWORD_TYPE_SCRAM_SHA_256)
@@ -171,14 +173,19 @@ validate_and_get_salt(char *rolename, char **salt, const char **logdetail)
 				uint8		stored_key[SCRAM_MAX_KEY_LEN];
 				uint8		server_key[SCRAM_MAX_KEY_LEN];
 
-				parse_scram_secret(current_secrets[i], &iterations, &hash_type, &key_length,
-									&salt1, stored_key, server_key);
+				if (!parse_scram_secret(current_secrets[i], &iterations, &hash_type, &key_length,
+										&salt1, stored_key, server_key))
+				{
+						*logdetail = psprintf(_("could not parse SCRAM secret"));
+						*salt = NULL;
+						return false;
+				}
 
 				if (salt2 != NULL)
 				{
 					if (strcmp(salt1, salt2))
 					{
-						*logdetail = psprintf(_("inconsistent salts, clearing password"));
+						*logdetail = psprintf(_("inconsistent salts, clearing password")); // TODO: Better message
 						*salt = NULL;
 						return false;
 					}
@@ -186,18 +193,19 @@ validate_and_get_salt(char *rolename, char **salt, const char **logdetail)
 				else
 					salt2 = salt1;
 		}
-
 	}
-	for (i = 0; i < num; i++)
+
+	for (i = 0; i < num_secrets; i++)
 		pfree(current_secrets[i]);
 	pfree(current_secrets);
+
 	if (salt2)
 		*salt = pstrdup(salt2);
+
 	return true;
 }
 
-static
-Datum
+static Datum
 expires_in_datum(DefElem *passExpiresIn)
 {
 	Interval *interval;
@@ -209,17 +217,19 @@ expires_in_datum(DefElem *passExpiresIn)
 
 	if (default_password_duration != NULL)
 	{
-		/* The default duration GUC is set, use it if nothing came from SQL
-		 * or if something came from SQL, reject it if not from a superuser
+		/*
+		 * The default duration GUC is set, use it if nothing came from SQL.
+		 * If something came from SQL, reject it unless it is from a superuser.
 		 */
-
 		if (passExpiresIn != NULL)
+		{
 			if (!superuser())
 				ereport(ERROR,
 						(errcode(ERRCODE_INSUFFICIENT_PRIVILEGE),
 						 errmsg("must be superuser to override password_validity_duration GUC")));
 			else
 				goto bypass;
+		}
 		else
 		{
 			passExpiresIn_datum =  DirectFunctionCall2(timestamptz_pl_interval,
@@ -230,6 +240,7 @@ expires_in_datum(DefElem *passExpiresIn)
 				DatumGetCString(DirectFunctionCall1(timestamp_out,
 													passExpiresIn_datum));
 
+			/* TODO: convert to DEBUG2 */
 			ereport(NOTICE,
 				(errmsg("Password will expire at: \"%s\" (from GUC)", dateout)));
 
@@ -242,7 +253,7 @@ expires_in_datum(DefElem *passExpiresIn)
 
 bypass:
 	arg = (Node *)passExpiresIn->arg;
-	if (IsA(arg, TypeCast))
+	if (IsA(arg, TypeCast)) // TODO: Do we really need to do this? Ensure a test-case covers or obviates it.
 	{
 		TypeCast   *tc = (TypeCast *) passExpiresIn->arg;
 		arg = tc->arg;
@@ -251,9 +262,17 @@ bypass:
 	if (!IsA(arg, A_Const))
 	{
 		elog(ERROR, "unrecognized node type: %d", (int) nodeTag(arg));
+		/* Keep compiler happy */
 		return PointerGetDatum(NULL);
 	}
+
 	con = (A_Const *) arg;
+	if (con->isnull || !IsA(&(con->val), String))
+	{
+		elog(ERROR, "'expires in' value must be a string");
+		/* Keep compiler happy */
+		return PointerGetDatum(NULL);
+	}
 
 	interval = DatumGetIntervalP(DirectFunctionCall3(interval_in,
 								CStringGetDatum(strVal(&con->val)),
@@ -264,8 +283,7 @@ bypass:
 										TimestampGetDatum(now),
 										PointerGetDatum(interval));
 
-	dateout =
-				DatumGetCString(DirectFunctionCall1(timestamp_out,
+	dateout = DatumGetCString(DirectFunctionCall1(timestamp_out,
 													passExpiresIn_datum));
 
 	ereport(NOTICE,
@@ -318,9 +336,9 @@ CreateRole(ParseState *pstate, CreateRoleStmt *stmt)
 	DefElem    *dadminmembers = NULL;
 	DefElem    *dvalidUntil = NULL;
 	DefElem    *dbypassRLS = NULL;
-	GrantRoleOptions popt;
 	DefElem    *dpassName = NULL;
 	DefElem    *dpassExpiresIn = NULL;
+	GrantRoleOptions popt;
 
 	/* The defaults can vary depending on the original statement type */
 	switch (stmt->stmt_type)
@@ -619,8 +637,8 @@ CreateRole(ParseState *pstate, CreateRoleStmt *stmt)
 	{
 		char	   *shadow_pass, *salt;
 		const char	   *logdetail;
-		Datum		new_password_record[Natts_pg_auth_password];
-		bool		new_password_record_nulls[Natts_pg_auth_password];
+		Datum		new_password_record[Natts_pg_auth_password] = {0};
+		bool		new_password_record_nulls[Natts_pg_auth_password] = {0};
 		Relation	pg_auth_password_rel;
 		TupleDesc	pg_auth_password_dsc;
 		HeapTuple	new_tuple;
@@ -646,9 +664,6 @@ CreateRole(ParseState *pstate, CreateRoleStmt *stmt)
 		}
 		else
 		{
-			MemSet(new_password_record, 0, sizeof(new_password_record));
-			MemSet(new_password_record_nulls, false, sizeof(new_password_record_nulls));
-
 			passExpiresIn_datum = expires_in_datum(dpassExpiresIn);
 			if (passExpiresIn_datum != PointerGetDatum(NULL))
 				new_password_record[Anum_pg_auth_password_expiration - 1] = passExpiresIn_datum;
@@ -656,9 +671,12 @@ CreateRole(ParseState *pstate, CreateRoleStmt *stmt)
 				new_password_record_nulls[Anum_pg_auth_password_expiration - 1] = true;
 
 			/* Encrypt the password to the requested format. */
-			validate_and_get_salt(stmt->role, &salt, &logdetail);
-			shadow_pass = encrypt_password(Password_encryption, salt,
-										   password);
+			if (!validate_and_get_salt(stmt->role, &salt, &logdetail))
+				ereport(ERROR,
+						(errmsg("could not get a valid salt for password"),
+						errdetail("%s", logdetail)));
+
+			shadow_pass = encrypt_password(Password_encryption, salt, password);
 
 			if (passname != NULL)
 				new_password_record[Anum_pg_auth_password_name - 1] =
@@ -680,7 +698,6 @@ CreateRole(ParseState *pstate, CreateRoleStmt *stmt)
 			CatalogTupleInsert(pg_auth_password_rel, new_tuple);
 			heap_freetuple(new_tuple);
 			table_close(pg_auth_password_rel, NoLock);
-
 		}
 	}
 
@@ -961,7 +978,6 @@ AlterRole(ParseState *pstate, AlterRoleStmt *stmt)
 	if (dpassName)
 		passname = strVal(dpassName->arg);
 
-
 	/*
 	 * Scan the pg_authid relation to be certain the user exists.
 	 */
@@ -1143,9 +1159,9 @@ AlterRole(ParseState *pstate, AlterRoleStmt *stmt)
 	/* password */
 	if (password)
 	{
+		char	*shadow_pass;
 		char	*salt = NULL;
 		const char 	*logdetail = NULL;
-		char	*shadow_pass;
 
 		/* Like in CREATE USER, don't allow an empty password. */
 		if (password[0] == '\0' ||
@@ -1158,14 +1174,18 @@ AlterRole(ParseState *pstate, AlterRoleStmt *stmt)
 		else
 		{
 			if (!validate_and_get_salt(rolename, &salt, &logdetail))
+				ereport(ERROR,
+						(errmsg("could not get a valid salt for password"),
+						errdetail("%s", logdetail)));
+
+			if (salt == NULL)
 				new_password_record_nulls[Anum_pg_auth_password_password - 1] = true;
 			else
 			{
 				/* Encrypt the password to the requested format. */
-				shadow_pass = encrypt_password(Password_encryption, salt,
-											password);
+				shadow_pass = encrypt_password(Password_encryption, salt, password);
 				new_password_record[Anum_pg_auth_password_password - 1] =
-					CStringGetTextDatum(shadow_pass);
+						CStringGetTextDatum(shadow_pass);
 
 				new_password_record_repl[Anum_pg_auth_password_password - 1] = true;
 
@@ -1393,7 +1413,6 @@ DropRole(DropRoleStmt *stmt)
 	pg_authid_rel = table_open(AuthIdRelationId, RowExclusiveLock);
 	pg_auth_members_rel = table_open(AuthMemRelationId, RowExclusiveLock);
 	pg_auth_password_rel = table_open(AuthPasswordRelationId, RowExclusiveLock);
-
 
 	foreach(item, stmt->roles)
 	{
@@ -1642,7 +1661,6 @@ DropRole(DropRoleStmt *stmt)
 	table_close(pg_auth_members_rel, NoLock);
 	table_close(pg_auth_password_rel, NoLock);
 	table_close(pg_authid_rel, NoLock);
-
 }
 
 /*
