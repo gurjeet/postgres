@@ -865,7 +865,6 @@ CheckPWChallengeAuth(Port *port, const char **logdetail)
 
 		for (i = 0; i < num_passwords; i++)
 		{
-
 			if (passwords[i] != NULL)
 				pfree(passwords[i]);
 			else
