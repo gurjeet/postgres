@@ -327,6 +327,7 @@ static Node *makeRecursiveViewSelect(char *relname, List *aliases, Node *query);
 %type <str>			opt_single_name
 %type <list>		opt_qualified_name
 %type <boolean>		opt_concurrently
+%type <boolean>		OptSecond
 %type <dbehavior>	opt_drop_behavior
 
 %type <node>	alter_column_default opclass_item opclass_drop alter_using
@@ -1166,32 +1167,54 @@ OptRoleList:
 			| /* EMPTY */							{ $$ = NIL; }
 		;
 
+OptSecond:
+		SECOND_P 		{ $$ = true; }
+		| /* EMPTY */	{ $$ = false; }
+		;
+
 AlterOptRoleList:
 			AlterOptRoleList AlterOptRoleElem		{ $$ = lappend($1, $2); }
 			| /* EMPTY */							{ $$ = NIL; }
 		;
 
 AlterOptRoleElem:
-			PASSWORD Sconst
+			OptSecond PASSWORD Sconst
 				{
-					$$ = makeDefElem("password",
-									 (Node *) makeString($2), @1);
+					bool second_password = $1;
+
+					if (!second_password)
+						$$ = makeDefElem("password",
+										(Node *) makeString($3), @2);
+					else
+						$$ = makeDefElem("second_password",
+										(Node *) makeString($3), @2);
 				}
-			| PASSWORD NULL_P
+			| OptSecond PASSWORD NULL_P
 				{
-					$$ = makeDefElem("password", NULL, @1);
+					bool second_password = $1;
+
+					if (!second_password)
+						$$ = makeDefElem("password", NULL, @2);
+					else
+						$$ = makeDefElem("second_password", NULL, @2);
 				}
-			| ENCRYPTED PASSWORD Sconst
+			| ENCRYPTED OptSecond PASSWORD Sconst
 				{
 					/*
 					 * These days, passwords are always stored in encrypted
 					 * form, so there is no difference between PASSWORD and
 					 * ENCRYPTED PASSWORD.
 					 */
-					$$ = makeDefElem("password",
-									 (Node *) makeString($3), @1);
+					bool second_password = $1;
+
+					if (!second_password)
+						$$ = makeDefElem("password",
+										(Node *) makeString($4), @1);
+					else
+						$$ = makeDefElem("second_password",
+										(Node *) makeString($4), @1);
 				}
-			| UNENCRYPTED PASSWORD Sconst
+			| UNENCRYPTED OptSecond PASSWORD Sconst
 				{
 					ereport(ERROR,
 							(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
@@ -1207,9 +1230,14 @@ AlterOptRoleElem:
 				{
 					$$ = makeDefElem("connectionlimit", (Node *) makeInteger($3), @1);
 				}
-			| VALID UNTIL Sconst
+			| OptSecond VALID UNTIL Sconst
 				{
-					$$ = makeDefElem("validUntil", (Node *) makeString($3), @1);
+					bool second_password = $1;
+
+					if (!second_password)
+						$$ = makeDefElem("validUntil", (Node *) makeString($4), @1);
+					else
+						$$ = makeDefElem("secondvalidUntil", (Node *) makeString($4), @1);
 				}
 		/*	Supported but not documented for roles, for use by ALTER GROUP. */
 			| USER role_list
