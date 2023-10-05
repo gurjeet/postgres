@@ -789,8 +789,9 @@ static int
 CheckPasswordAuth(Port *port, const char **logdetail)
 {
 	char	   *passwd;
-	int			result;
-	char	   *shadow_pass;
+	int			result = STATUS_ERROR;
+	int			i, num_passwords;
+	char	   **passwords;
 
 	sendAuthRequest(port, AUTH_REQ_PASSWORD, NULL, 0);
 
@@ -798,18 +799,27 @@ CheckPasswordAuth(Port *port, const char **logdetail)
 	if (passwd == NULL)
 		return STATUS_EOF;		/* client wouldn't send password */
 
-	shadow_pass = get_role_password(port->user_name, logdetail);
-	if (shadow_pass)
+	passwords = get_role_passwords(port->user_name, logdetail, &num_passwords);
+	for (i = 0; i < num_passwords; i++)
 	{
-		result = plain_crypt_verify(port->user_name, shadow_pass, passwd,
+		/*
+		 * XXX: This function, CheckPasswordAuth(), is for plaintext password
+		 * authentication, but the plain_crypt_verify() function throws an error
+		 * and explicitly documents that we don't store and support passwords in
+		 * plaintext anymore. So perhaps the whole plaintext authentication
+		 * infrastructure can be removed.
+		 */
+		result = plain_crypt_verify(port->user_name, passwords[i], passwd,
 									logdetail);
-	}
-	else
-		result = STATUS_ERROR;
 
-	if (shadow_pass)
-		pfree(shadow_pass);
-	pfree(passwd);
+		if (result == STATUS_OK)
+			break;
+	}
+
+	for (i = 0; i < num_passwords; i++)
+		pfree(passwords[i]);
+	if (passwords)
+		pfree(passwords);
 
 	if (result == STATUS_OK)
 		set_authn_id(port, port->user_name);
@@ -823,15 +833,17 @@ CheckPasswordAuth(Port *port, const char **logdetail)
 static int
 CheckPWChallengeAuth(Port *port, const char **logdetail)
 {
-	int			auth_result;
-	char	   *shadow_pass;
+	int			auth_result = STATUS_ERROR;
+	int			i, num_passwords;
+	char	  **passwords;
+	char	   *shadow_pass = NULL; /* WIP: Remove this variable and all its uses */
 	PasswordType pwtype;
 
 	Assert(port->hba->auth_method == uaSCRAM ||
 		   port->hba->auth_method == uaMD5);
 
-	/* First look up the user's password. */
-	shadow_pass = get_role_password(port->user_name, logdetail);
+	/* First look up the user's passwords. */
+	passwords = get_role_passwords(port->user_name, logdetail, &num_passwords);
 
 	/*
 	 * If the user does not exist, or has no password or it's expired, we
@@ -842,7 +854,7 @@ CheckPWChallengeAuth(Port *port, const char **logdetail)
 	 * probably have a password of that type, and if we pretend that this user
 	 * had a password of that type, too, it "blends in" best.
 	 */
-	if (!shadow_pass)
+	if (!passwords)
 		pwtype = Password_encryption;
 	else
 		pwtype = get_password_type(shadow_pass);
@@ -867,7 +879,7 @@ CheckPWChallengeAuth(Port *port, const char **logdetail)
 		pfree(shadow_pass);
 
 	/*
-	 * If get_role_password() returned error, return error, even if the
+	 * If get_role_passwords() returned error, return error, even if the
 	 * authentication succeeded.
 	 */
 	if (!shadow_pass)

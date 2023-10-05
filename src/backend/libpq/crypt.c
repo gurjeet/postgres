@@ -34,7 +34,7 @@
  * sent to the client, to avoid giving away user information!
  */
 char **
-get_role_password(const char *role, const char **logdetail, int *num_passwords)
+get_role_passwords(const char *role, const char **logdetail, int *num_passwords)
 {
 	TimestampTz vuntil = 0;
 	TimestampTz second_vuntil = 0;
@@ -69,8 +69,8 @@ get_role_password(const char *role, const char **logdetail, int *num_passwords)
 							  role);
 		return NULL;			/* user has no password */
 	}
-	shadow_pass = TextDatumGetCString(password_datum);
-	second_shadow_pass = TextDatumGetCString(secondpassword_datum);
+	shadow_pass = TextDatumGetCString(datum);
+	second_shadow_pass = TextDatumGetCString(second_datum);
 
 	datum = SysCacheGetAttr(AUTHNAME, roleTup,
 							Anum_pg_authid_rolvaliduntil, &isnull);
