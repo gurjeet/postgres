@@ -127,8 +127,16 @@ have_createrole_privilege(void)
 	return has_createrole_privilege(GetUserId());
 }
 
+/*
+ * Look at current passwords of a role, and return the salt that can be used for
+ * hashing of newer passwords.
+ *
+ * Returns false on error, and true otherwise. On error the reason is stored in
+ * logdetail. On success, salt may be null which indicates that the caller is
+ * free to generate a new salt.
+ */
 static bool
-validate_and_get_salt(char *rolename, char **salt, const char **logdetail)
+get_salt(char *rolename, char **salt, const char **logdetail)
 {
 	char	  **current_secrets;
 	int			i, num_secrets;
@@ -191,7 +199,8 @@ validate_and_get_salt(char *rolename, char **salt, const char **logdetail)
 
 	for (i = 0; i < num_secrets; i++)
 		pfree(current_secrets[i]);
-	pfree(current_secrets);
+	if (current_secrets)
+		pfree(current_secrets);
 
 	if (salt2)
 		*salt = pstrdup(salt2);
@@ -215,7 +224,6 @@ CreateRole(ParseState *pstate, CreateRoleStmt *stmt)
 	ListCell   *item;
 	ListCell   *option;
 	char	   *password = NULL;	/* user password */
-	char	   *second_password = NULL;	/* user's second password */
 	bool		issuper = false;	/* Make the user a superuser? */
 	bool		inherit = true; /* Auto inherit privileges? */
 	bool		createrole = false; /* Can this user create roles? */
@@ -228,12 +236,9 @@ CreateRole(ParseState *pstate, CreateRoleStmt *stmt)
 	List	   *rolemembers = NIL;	/* roles to be members of this role */
 	List	   *adminmembers = NIL; /* roles to be admins of this role */
 	char	   *validUntil = NULL;	/* time the password is valid until */
-	char	   *secondvalidUntil = NULL;	/* time the second password is valid until */
 	Datum		validUntil_datum;	/* validuntil, as timestamptz Datum */
-	Datum		secondvalidUntil_datum;	/* secondvaliduntil, as timestamptz Datum */
 	bool		validUntil_null;
 	DefElem    *dpassword = NULL;
-	DefElem    *dsecond_password = NULL;
 	DefElem    *dissuper = NULL;
 	DefElem    *dinherit = NULL;
 	DefElem    *dcreaterole = NULL;
@@ -245,13 +250,8 @@ CreateRole(ParseState *pstate, CreateRoleStmt *stmt)
 	DefElem    *drolemembers = NULL;
 	DefElem    *dadminmembers = NULL;
 	DefElem    *dvalidUntil = NULL;
-	DefElem    *dsecondvalidUntil = NULL;
 	DefElem    *dbypassRLS = NULL;
 	GrantRoleOptions popt;
-	int attnum_rolpassword_tochange;
-	int attnum_rolpassword_other;
-	int attnum_rolvaliduntil_tochange;
-	int attnum_rolvaliduntil_other;
 
 	/* The defaults can vary depending on the original statement type */
 	switch (stmt->stmt_type)
@@ -276,12 +276,6 @@ CreateRole(ParseState *pstate, CreateRoleStmt *stmt)
 			if (dpassword)
 				errorConflictingDefElem(defel, pstate);
 			dpassword = defel;
-		}
-		else if (strcmp(defel->defname, "second_password") == 0)
-		{
-			if (dsecond_password)
-				errorConflictingDefElem(defel, pstate);
-			dsecond_password = defel;
 		}
 		else if (strcmp(defel->defname, "sysid") == 0)
 		{
@@ -354,12 +348,6 @@ CreateRole(ParseState *pstate, CreateRoleStmt *stmt)
 				errorConflictingDefElem(defel, pstate);
 			dvalidUntil = defel;
 		}
-		else if (strcmp(defel->defname, "secondvalidUntil") == 0)
-		{
-			if (dsecondvalidUntil)
-				errorConflictingDefElem(defel, pstate);
-			dsecondvalidUntil = defel;
-		}
 		else if (strcmp(defel->defname, "bypassrls") == 0)
 		{
 			if (dbypassRLS)
@@ -371,28 +359,8 @@ CreateRole(ParseState *pstate, CreateRoleStmt *stmt)
 				 defel->defname);
 	}
 
-	/*
-	 * password and second_password may not be specified together in the same
-	 * command. The second_password facility exists to allow for controlled
-	 * password rollover when a password is about to expire; hence it doesn't
-	 * make sense for the user to specify the password and a backup password at
-	 * the same time.
-	 *
-	 * XXX: Perhaps CREATE ROLE should not honor second_password at all, and it
-	 * should be honored only in ALTER ROLE command.
-	 */
-	if (dpassword && dsecond_password)
-		errorConflictingDefElem(dsecond_password, pstate);
-
-	/* Same reasoning applies to validUntil and secondvalidUntil */
-	if (dvalidUntil && dsecondvalidUntil)
-		errorConflictingDefElem(dsecondvalidUntil, pstate);
-
 	if (dpassword && dpassword->arg)
 		password = strVal(dpassword->arg);
-	if (dsecond_password && dsecond_password->arg)
-		second_password = strVal(dsecond_password->arg);
-
 	if (dissuper)
 		issuper = boolVal(dissuper->arg);
 	if (dinherit)
@@ -421,57 +389,8 @@ CreateRole(ParseState *pstate, CreateRoleStmt *stmt)
 		adminmembers = (List *) dadminmembers->arg;
 	if (dvalidUntil)
 		validUntil = strVal(dvalidUntil->arg);
-	if (dsecondvalidUntil)
-		secondvalidUntil = strVal(dsecondvalidUntil->arg);
 	if (dbypassRLS)
 		bypassrls = boolVal(dbypassRLS->arg);
-
-	/* XXX: This seems like a bogus condition to enforce, hence disbling it.
-	if ((validUntil && !password) || (secondvalidUntil && !second_password))
-		ereport(ERROR,
-				(errcode(ERRCODE_SYNTAX_ERROR),
-					errmsg("'valid until' of a passwors must accompany ")));
-	*/
-
-	/*
-	 * Since only one of password or second_password may be present, instead of
-	 * duplicating the code for second_password, use attnumber to remember
-	 * whether we're dealing with second_password.
-	 */
-	if (password || second_password)
-	{
-		if (password)
-		{
-			attnum_rolpassword_tochange = Anum_pg_authid_rolpassword;
-			attnum_rolpassword_other = Anum_pg_authid_rololdpassword;
-		}
-		else
-		{
-			password = second_password;
-			attnum_rolpassword_tochange = Anum_pg_authid_rololdpassword;
-			attnum_rolpassword_other = Anum_pg_authid_rolpassword;
-		}
-	}
-
-	/*
-	 * Since only one of validUntil or secondvalidUntil may be present, instead
-	 * of duplicating the code for secondvalidUntil, use attnumber to remember
-	 * whether we're dealing with secondvalidUntil.
-	 */
-	if (validUntil || secondvalidUntil)
-	{
-		if (validUntil)
-		{
-			attnum_rolvaliduntil_tochange = Anum_pg_authid_rolvaliduntil;
-			attnum_rolvaliduntil_other = Anum_pg_authid_rololdvaliduntil;
-		}
-		else
-		{
-			validUntil = secondvalidUntil;
-			attnum_rolvaliduntil_tochange = Anum_pg_authid_rololdvaliduntil;
-			attnum_rolvaliduntil_other = Anum_pg_authid_rolvaliduntil;
-		}
-	}
 
 	/* Check some permissions first */
 	if (!superuser_arg(currentUserId))
@@ -601,32 +520,27 @@ CreateRole(ParseState *pstate, CreateRoleStmt *stmt)
 		{
 			ereport(NOTICE,
 					(errmsg("empty string is not a valid password, clearing password")));
-			new_record_nulls[attnum_rolpassword_tochange - 1] = true;
+			new_record_nulls[Anum_pg_authid_rolpassword - 1] = true;
 		}
 		else
 		{
 			char *salt;
 
-			/* Encrypt the password to the requested format. */
-			if (!validate_and_get_salt(stmt->role, &salt, &logdetail))
+			if (!get_salt(stmt->role, &salt, &logdetail))
 				ereport(ERROR,
 						(errmsg("could not get a valid salt for password"),
 						errdetail("%s", logdetail)));
 
+			/* Encrypt the password to the requested format. */
 			shadow_pass = encrypt_password(Password_encryption, salt, password);
-			new_record[attnum_rolpassword_tochange - 1] = CStringGetTextDatum(shadow_pass);
+			new_record[Anum_pg_authid_rolpassword - 1] = CStringGetTextDatum(shadow_pass);
 		}
-
-		new_record_nulls[attnum_rolpassword_other - 1] = true;
 	}
 	else
-	{
-		new_record_nulls[attnum_rolpassword_tochange - 1] = true;
-		new_record_nulls[attnum_rolpassword_other - 1] = true;
-	}
+		new_record_nulls[Anum_pg_authid_rolpassword - 1] = true;
 
-	new_record[attnum_rolvaliduntil_tochange - 1] = validUntil_datum;
-	new_record_nulls[attnum_rolvaliduntil_other - 1] = false;
+	new_record[Anum_pg_authid_rolvaliduntil - 1] = validUntil_datum;
+	new_record_nulls[Anum_pg_authid_rolvaliduntil - 1] = validUntil_null;
 
 	new_record[Anum_pg_authid_rolbypassrls - 1] = BoolGetDatum(bypassrls);
 
@@ -993,7 +907,7 @@ AlterRole(ParseState *pstate, AlterRoleStmt *stmt)
 							   "CREATEROLE", "ADMIN", rolename)));
 
 		/* an unprivileged user can change their own password */
-		if ((dpassword || daddpassword) && roleid != currentUserId)
+		if (dpassword && roleid != currentUserId)
 			ereport(ERROR,
 					(errcode(ERRCODE_INSUFFICIENT_PRIVILEGE),
 					 errmsg("permission denied to alter role"),
@@ -1138,7 +1052,7 @@ AlterRole(ParseState *pstate, AlterRoleStmt *stmt)
 		{
 			char	   *salt;
 
-			if (!validate_and_get_salt(rolename, &salt, &logdetail))
+			if (!get_salt(rolename, &salt, &logdetail))
 				ereport(ERROR,
 						(errcode(ERRCODE_INTERNAL_ERROR),
 						errmsg("could not get a valid salt for password"),

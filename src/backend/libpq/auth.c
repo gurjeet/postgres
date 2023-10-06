@@ -853,11 +853,14 @@ CheckPWChallengeAuth(Port *port, const char **logdetail)
 	 * password_encryption setting.  The idea is that most genuine users
 	 * probably have a password of that type, and if we pretend that this user
 	 * had a password of that type, too, it "blends in" best.
+	 *
+	 * In presence of more than one password, use the type of the first
+	 * password, as that will would be the newer/current password.
 	 */
 	if (!passwords)
 		pwtype = Password_encryption;
 	else
-		pwtype = get_password_type(shadow_pass);
+		pwtype = get_password_type(passwords[0]);
 
 	/*
 	 * If 'md5' authentication is allowed, decide whether to perform 'md5' or
