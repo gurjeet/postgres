@@ -1181,6 +1181,15 @@ AlterOptRoleElem:
 				{
 					$$ = makeDefElem("password", NULL, @1);
 				}
+			| ADD_P PASSWORD Sconst
+				{
+					$$ = makeDefElem("add_password",
+									 (Node *) makeString($3), @1);
+				}
+			| ALL PASSWORD NULL_P
+				{
+					$$ = makeDefElem("all_password", NULL, @1);
+				}
 			| ENCRYPTED PASSWORD Sconst
 				{
 					/*
