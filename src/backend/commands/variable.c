@@ -24,7 +24,6 @@
 #include "access/xlog.h"
 #include "access/xlogprefetcher.h"
 #include "catalog/pg_authid.h"
-#include "commands/user.h"
 #include "common/string.h"
 #include "mb/pg_wchar.h"
 #include "miscadmin.h"
@@ -1234,101 +1233,4 @@ check_ssl(bool *newval, void **extra, GucSource source)
 	}
 #endif
 	return true;
-}
-
-/*
- * check_password_duration: GUC check_hook for password_duration
- */
-bool
-check_password_duration(char **newval, void **extra, GucSource source)
-{
-	Interval	*new_interval;
-	char	   *endptr;
-
-	const char *valueptr = *newval;
-	char	   *val;
-	Interval   *interval;
-
-	if (*newval == NULL)
-		return true;
-
-	/* TODO: Change to DEBUG2 */
-	elog(NOTICE,"Setting password duration to \"%s\"", *newval);
-
-	while (isspace((unsigned char) *valueptr))
-		valueptr++;
-
-	if (*valueptr != '\'')
-	{
-		val = pstrdup(valueptr);
-	}
-	else
-	{
-		valueptr++;
-		val = pstrdup(valueptr);
-		/* Check and remove trailing quote */
-		endptr = strchr(val, '\'');
-		if (!endptr || endptr[1] != '\0')
-		{
-			pfree(val);
-			return false;
-		}
-		*endptr = '\0';
-	}
-
-	/*
-		* Try to parse it.  XXX an invalid interval format will result in
-		* ereport(ERROR), which is not desirable for GUC.  We did what we
-		* could to guard against this in flatten_set_variable_args, but a
-		* string coming in from postgresql.conf might contain anything.
-		*/
-	interval = DatumGetIntervalP(DirectFunctionCall3(interval_in,
-														CStringGetDatum(val),
-														ObjectIdGetDatum(InvalidOid),
-														Int32GetDatum(-1)));
-
-	pfree(val);
-
-	if (!interval)
-		return false;
-
-	new_interval = guc_malloc(LOG, sizeof(Interval));
-	memcpy(new_interval, interval, sizeof(Interval));
-	pfree(interval);
-
-	*extra = (void*) new_interval;
-
-	return true;
-}
-
-/*
- * assign_password_validity: GUC assign_hook for password_duration
- */
-void
-assign_password_duration(const char *newval, void *extra)
-{
-	if (extra == NULL)
-		default_password_duration = NULL;
-	else
-		default_password_duration = (Interval *) extra;
-}
-
-/*
- * show_password_validity: GUC show_hook for password_duration
- */
-const char *
-show_password_duration(void)
-{
-	const char *intervalout;
-
-	if (default_password_duration == NULL)
-		return "";
-
-	intervalout = DatumGetCString(DirectFunctionCall1(interval_out,
-										PointerGetDatum(default_password_duration)));
-
-	if (intervalout != NULL)
-		return intervalout;
-
-	return "";
 }

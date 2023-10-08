@@ -23,7 +23,6 @@
 #include "catalog/objectaccess.h"
 #include "catalog/pg_auth_members.h"
 #include "catalog/pg_authid.h"
-#include "catalog/pg_auth_password.h"
 #include "catalog/pg_database.h"
 #include "catalog/pg_db_role_setting.h"
 #include "commands/comment.h"
@@ -91,11 +90,6 @@ char	   *createrole_self_grant = "";
 bool		createrole_self_grant_enabled = false;
 GrantRoleOptions createrole_self_grant_options;
 
-Interval *default_password_duration = NULL;
-
-/* default password name */
-static const char* default_password_name = "__def__";
-
 /* Hook to check passwords in CreateRole() and AlterRole() */
 check_password_hook_type check_password_hook = NULL;
 
@@ -133,8 +127,16 @@ have_createrole_privilege(void)
 	return has_createrole_privilege(GetUserId());
 }
 
+/*
+ * Inspect the current passwords of a role, and return the salt that can be used
+ * for hashing of newer passwords.
+ *
+ * Returns false on error, and true otherwise. On error the reason is stored in
+ * logdetail. On success, salt may be null which indicates that the caller is
+ * free to generate a new salt.
+ */
 static bool
-validate_and_get_salt(char *rolename, char **salt, const char **logdetail)
+get_salt(char *rolename, char **salt, const char **logdetail)
 {
 	char	  **current_secrets;
 	int			i, num_secrets;
@@ -164,7 +166,7 @@ validate_and_get_salt(char *rolename, char **salt, const char **logdetail)
 		passtype = get_password_type(current_secrets[i]);
 
 		if (passtype == PASSWORD_TYPE_MD5 || passtype == PASSWORD_TYPE_PLAINTEXT)
-			continue; /* md5 uses rolename as salt so it is always the same and plaintext has no salt */
+			continue; /* md5 uses rolename as salt so it is always the same, and plaintext has no salt */
 		else if (passtype == PASSWORD_TYPE_SCRAM_SHA_256)
 		{
 				int			iterations;
@@ -197,99 +199,13 @@ validate_and_get_salt(char *rolename, char **salt, const char **logdetail)
 
 	for (i = 0; i < num_secrets; i++)
 		pfree(current_secrets[i]);
-	pfree(current_secrets);
+	if (current_secrets)
+		pfree(current_secrets);
 
 	if (salt2)
 		*salt = pstrdup(salt2);
 
 	return true;
-}
-
-static Datum
-expires_in_datum(DefElem *passExpiresIn)
-{
-	Interval *interval;
-	Node	   *arg;
-	A_Const    *con;
-	TimestampTz now = GetCurrentTimestamp();
-	Datum		passExpiresIn_datum;
-	char *dateout;
-
-	if (default_password_duration != NULL)
-	{
-		/*
-		 * The default duration GUC is set, use it if nothing came from SQL.
-		 * If something came from SQL, reject it unless it is from a superuser.
-		 */
-		if (passExpiresIn != NULL)
-		{
-			if (!superuser())
-				ereport(ERROR,
-						(errcode(ERRCODE_INSUFFICIENT_PRIVILEGE),
-						 errmsg("must be superuser to override password_validity_duration GUC")));
-			else
-				goto bypass;
-		}
-		else
-		{
-			passExpiresIn_datum =  DirectFunctionCall2(timestamptz_pl_interval,
-										TimestampGetDatum(now),
-										 PointerGetDatum(default_password_duration));
-
-			dateout =
-				DatumGetCString(DirectFunctionCall1(timestamp_out,
-													passExpiresIn_datum));
-
-			/* TODO: convert to DEBUG2 */
-			ereport(NOTICE,
-				(errmsg("Password will expire at: \"%s\" (from GUC)", dateout)));
-
-			return passExpiresIn_datum;
-		}
-	}
-
-	if (passExpiresIn == NULL) 	/* No duration requested via SQL and no system default, no expiration */
-		return PointerGetDatum(NULL);
-
-bypass:
-	arg = (Node *)passExpiresIn->arg;
-	if (IsA(arg, TypeCast)) // TODO: Do we really need to do this? Ensure a test-case covers or obviates it.
-	{
-		TypeCast   *tc = (TypeCast *) passExpiresIn->arg;
-		arg = tc->arg;
-	}
-
-	if (!IsA(arg, A_Const))
-	{
-		elog(ERROR, "unrecognized node type: %d", (int) nodeTag(arg));
-		/* Keep compiler happy */
-		return PointerGetDatum(NULL);
-	}
-
-	con = (A_Const *) arg;
-	if (con->isnull || !IsA(&(con->val), String))
-	{
-		elog(ERROR, "'expires in' value must be a string");
-		/* Keep compiler happy */
-		return PointerGetDatum(NULL);
-	}
-
-	interval = DatumGetIntervalP(DirectFunctionCall3(interval_in,
-								CStringGetDatum(strVal(&con->val)),
-								ObjectIdGetDatum(InvalidOid),
-								Int32GetDatum(-1)));
-
-	passExpiresIn_datum =  DirectFunctionCall2(timestamptz_pl_interval,
-										TimestampGetDatum(now),
-										PointerGetDatum(interval));
-
-	dateout = DatumGetCString(DirectFunctionCall1(timestamp_out,
-													passExpiresIn_datum));
-
-	ereport(NOTICE,
-		(errmsg("Password will expire at: \"%s\" (from SQL)", dateout)));
-
-	return passExpiresIn_datum;
 }
 
 /*
@@ -308,7 +224,6 @@ CreateRole(ParseState *pstate, CreateRoleStmt *stmt)
 	ListCell   *item;
 	ListCell   *option;
 	char	   *password = NULL;	/* user password */
-	char       *passname = NULL;    /* name of the password for managing multiple passwords */
 	bool		issuper = false;	/* Make the user a superuser? */
 	bool		inherit = true; /* Auto inherit privileges? */
 	bool		createrole = false; /* Can this user create roles? */
@@ -320,8 +235,8 @@ CreateRole(ParseState *pstate, CreateRoleStmt *stmt)
 	List	   *addroleto = NIL;	/* roles to make this a member of */
 	List	   *rolemembers = NIL;	/* roles to be members of this role */
 	List	   *adminmembers = NIL; /* roles to be admins of this role */
-	char	   *validUntil = NULL;	/* time the login is valid until */
-	Datum		validUntil_datum;	/* same, as timestamptz Datum */
+	char	   *validUntil = NULL;	/* time the password is valid until */
+	Datum		validUntil_datum;	/* validuntil, as timestamptz Datum */
 	bool		validUntil_null;
 	DefElem    *dpassword = NULL;
 	DefElem    *dissuper = NULL;
@@ -336,8 +251,6 @@ CreateRole(ParseState *pstate, CreateRoleStmt *stmt)
 	DefElem    *dadminmembers = NULL;
 	DefElem    *dvalidUntil = NULL;
 	DefElem    *dbypassRLS = NULL;
-	DefElem    *dpassName = NULL;
-	DefElem    *dpassExpiresIn = NULL;
 	GrantRoleOptions popt;
 
 	/* The defaults can vary depending on the original statement type */
@@ -441,19 +354,6 @@ CreateRole(ParseState *pstate, CreateRoleStmt *stmt)
 				errorConflictingDefElem(defel, pstate);
 			dbypassRLS = defel;
 		}
-		else if (strcmp(defel->defname, "passname") == 0)
-		{
-			if (dpassName)
-				errorConflictingDefElem(defel, pstate);
-			dpassName = defel;
-		}
-		else if (strcmp(defel->defname, "expiresin") == 0)
-		{
-			if (dpassExpiresIn)
-				errorConflictingDefElem(defel, pstate);
-			dpassExpiresIn = defel;
-		}
-
 		else
 			elog(ERROR, "option \"%s\" not recognized",
 				 defel->defname);
@@ -491,8 +391,6 @@ CreateRole(ParseState *pstate, CreateRoleStmt *stmt)
 		validUntil = strVal(dvalidUntil->arg);
 	if (dbypassRLS)
 		bypassrls = boolVal(dbypassRLS->arg);
-	if (dpassName)
-		passname = strVal(dpassName->arg);
 
 	/* Check some permissions first */
 	if (!superuser_arg(currentUserId))
