@@ -30,6 +30,7 @@
 #include "commands/defrem.h"
 #include "commands/seclabel.h"
 #include "commands/user.h"
+#include "common/cryptohash.h"
 #include "common/scram-common.h"
 #include "libpq/crypt.h"
 #include "libpq/scram.h"
@@ -497,6 +498,48 @@ CreateRole(ParseState *pstate, CreateRoleStmt *stmt)
 	new_record[Anum_pg_authid_rolcanlogin - 1] = BoolGetDatum(canlogin);
 	new_record[Anum_pg_authid_rolreplication - 1] = BoolGetDatum(isreplication);
 	new_record[Anum_pg_authid_rolconnlimit - 1] = Int32GetDatum(connlimit);
+
+	if (password)
+	{
+		char	   *shadow_pass;
+		const char *logdetail = NULL;
+
+		/*
+		 * Don't allow an empty password. Libpq treats an empty password the
+		 * same as no password at all, and won't even try to authenticate. But
+		 * other clients might, so allowing it would be confusing. By clearing
+		 * the password when an empty string is specified, the account is
+		 * consistently locked for all clients.
+		 *
+		 * Note that this only covers passwords stored in the database itself.
+		 * There are also checks in the authentication code, to forbid an
+		 * empty password from being used with authentication methods that
+		 * fetch the password from an external system, like LDAP or PAM.
+		 */
+		if (password[0] == '\0' ||
+			plain_crypt_verify(stmt->role, password, "", &logdetail) == STATUS_OK)
+		{
+			ereport(NOTICE,
+					(errmsg("empty string is not a valid password, clearing password")));
+			new_record_nulls[Anum_pg_authid_rolpassword - 1] = true;
+		}
+		else
+		{
+			char *salt;
+
+			if (!get_salt(stmt->role, &salt, &logdetail))
+				ereport(ERROR,
+						(errmsg("could not get a valid salt for password"),
+						errdetail("%s", logdetail)));
+
+			/* Encrypt the password to the requested format. */
+			shadow_pass = encrypt_password(Password_encryption, salt, password);
+			new_record[Anum_pg_authid_rolpassword - 1] = CStringGetTextDatum(shadow_pass);
+		}
+	}
+	else
+		new_record_nulls[Anum_pg_authid_rolpassword - 1] = true;
+
 	new_record[Anum_pg_authid_rolvaliduntil - 1] = validUntil_datum;
 	new_record_nulls[Anum_pg_authid_rolvaliduntil - 1] = validUntil_null;
 
@@ -530,74 +573,6 @@ CreateRole(ParseState *pstate, CreateRoleStmt *stmt)
 	 * Insert new record in the pg_authid table
 	 */
 	CatalogTupleInsert(pg_authid_rel, tuple);
-
-	if (password)
-	{
-		char	   *shadow_pass, *salt;
-		const char	   *logdetail;
-		Datum		new_password_record[Natts_pg_auth_password] = {0};
-		bool		new_password_record_nulls[Natts_pg_auth_password] = {0};
-		Relation	pg_auth_password_rel;
-		TupleDesc	pg_auth_password_dsc;
-		HeapTuple	new_tuple;
-		Datum		passExpiresIn_datum;
-
-		/*
-		 * Don't allow an empty password. Libpq treats an empty password the
-		 * same as no password at all, and won't even try to authenticate. But
-		 * other clients might, so allowing it would be confusing. By clearing
-		 * the password when an empty string is specified, the account is
-		 * consistently locked for all clients.
-		 *
-		 * Note that this only covers passwords stored in the database itself.
-		 * There are also checks in the authentication code, to forbid an
-		 * empty password from being used with authentication methods that
-		 * fetch the password from an external system, like LDAP or PAM.
-		 */
-		if (password[0] == '\0' ||
-			plain_crypt_verify(stmt->role, password, "", &logdetail) == STATUS_OK)
-		{
-			ereport(NOTICE,
-					(errmsg("empty string is not a valid password, clearing password")));
-		}
-		else
-		{
-			passExpiresIn_datum = expires_in_datum(dpassExpiresIn);
-			if (passExpiresIn_datum != PointerGetDatum(NULL))
-				new_password_record[Anum_pg_auth_password_expiration - 1] = passExpiresIn_datum;
-			else
-				new_password_record_nulls[Anum_pg_auth_password_expiration - 1] = true;
-
-			/* Encrypt the password to the requested format. */
-			if (!validate_and_get_salt(stmt->role, &salt, &logdetail))
-				ereport(ERROR,
-						(errmsg("could not get a valid salt for password"),
-						errdetail("%s", logdetail)));
-
-			shadow_pass = encrypt_password(Password_encryption, salt, password);
-
-			if (passname != NULL)
-				new_password_record[Anum_pg_auth_password_name - 1] =
-								DirectFunctionCall1(namein, CStringGetDatum(passname));
-			else
-				new_password_record[Anum_pg_auth_password_name - 1] =
-								DirectFunctionCall1(namein, CStringGetDatum(default_password_name));
-
-			/* open password table and insert it. */
-			pg_auth_password_rel = table_open(AuthPasswordRelationId, RowExclusiveLock);
-			pg_auth_password_dsc = RelationGetDescr(pg_auth_password_rel);
-
-			new_password_record[Anum_pg_auth_password_password - 1] =
-				CStringGetTextDatum(shadow_pass);
-			new_password_record[Anum_pg_auth_password_roleid - 1] = roleid;
-
-			new_tuple = heap_form_tuple(pg_auth_password_dsc,
-										new_password_record, new_password_record_nulls);
-			CatalogTupleInsert(pg_auth_password_rel, new_tuple);
-			heap_freetuple(new_tuple);
-			table_close(pg_auth_password_rel, NoLock);
-		}
-	}
 
 	/*
 	 * Advance command counter so we can see new record; else tests in
@@ -735,9 +710,6 @@ AlterRole(ParseState *pstate, AlterRoleStmt *stmt)
 	Datum		new_record[Natts_pg_authid] = {0};
 	bool		new_record_nulls[Natts_pg_authid] = {0};
 	bool		new_record_repl[Natts_pg_authid] = {0};
-	Datum		new_password_record[Natts_pg_auth_password] = {0};
-	bool		new_password_record_nulls[Natts_pg_auth_password] = {0};
-	bool		new_password_record_repl[Natts_pg_auth_password] = {0};
 	Relation	pg_authid_rel;
 	TupleDesc	pg_authid_dsc;
 	HeapTuple	tuple,
@@ -746,13 +718,16 @@ AlterRole(ParseState *pstate, AlterRoleStmt *stmt)
 	ListCell   *option;
 	char	   *rolename;
 	char	   *password = NULL;	/* user password */
-	char       *passname = NULL;    /* password name for managing multiple passwords */
+	char	   *second_password = NULL;	/* user's second password */
 	int			connlimit = -1; /* maximum connections allowed */
-	char	   *validUntil = NULL;	/* time the login is valid until */
-	Datum		validUntil_datum;	/* same, as timestamptz Datum */
+	char	   *validUntil = NULL;	/* time the password is valid until */
+	Datum		validUntil_datum;	/* validUntil, as timestamptz Datum */
 	bool		validUntil_null;
-	Datum		passExpiresIn_datum; /* Time period until password expires */
+	char	   *secondValidUntil = NULL;/* time the second password is valid until */
+	Datum		secondValidUntil_datum;	/* secondValidUntil, as timestamptz Datum */
+	bool		secondValidUntil_null;
 	DefElem    *dpassword = NULL;
+	DefElem    *dsecondpassword = NULL;
 	DefElem    *dissuper = NULL;
 	DefElem    *dinherit = NULL;
 	DefElem    *dcreaterole = NULL;
@@ -762,12 +737,17 @@ AlterRole(ParseState *pstate, AlterRoleStmt *stmt)
 	DefElem    *dconnlimit = NULL;
 	DefElem    *drolemembers = NULL;
 	DefElem    *dvalidUntil = NULL;
+	DefElem    *dsecondValidUntil = NULL;
 	DefElem    *dbypassRLS = NULL;
-	DefElem    *dpassName = NULL;
-	DefElem	   *dpassExpiresIn = NULL;
 	Oid			roleid;
 	Oid			currentUserId = GetUserId();
 	GrantRoleOptions popt;
+	bool		overwriteFirstPassword = false;
+	bool		addFirstPassword = false;
+	bool		addSecondPassword = false;
+	bool		dropFirstPassword = false;
+	bool		dropSecondPassword = false;
+	bool		dropAllPasswords = false;
 
 	check_rolespec_name(stmt->role,
 						_("Cannot alter reserved roles."));
@@ -779,9 +759,93 @@ AlterRole(ParseState *pstate, AlterRoleStmt *stmt)
 
 		if (strcmp(defel->defname, "password") == 0)
 		{
-			if (dpassword)
+			if (overwriteFirstPassword || addFirstPassword)
 				errorConflictingDefElem(defel, pstate);
 			dpassword = defel;
+			overwriteFirstPassword = true;
+
+			if (dpassword->arg != NULL)
+			{
+				/*
+				 * Adding and dropping passwords in the same command is not
+				 * supported.
+				 */
+				if (dropFirstPassword || dropSecondPassword || dropAllPasswords)
+					errorConflictingDefElem(defel, pstate);
+			}
+			else
+			{
+				/* PASSWORD NULL was specified */
+
+				if (dropFirstPassword)
+					errorConflictingDefElem(defel, pstate);
+
+				/*
+				 * Adding and dropping passwords in the same command is not
+				 * supported.
+				 */
+				if (addFirstPassword || addSecondPassword)
+					errorConflictingDefElem(defel, pstate);
+
+				dropFirstPassword = true;
+			}
+		}
+		else if (strcmp(defel->defname, "add-first-password") == 0)
+		{
+			if (addFirstPassword || overwriteFirstPassword)
+				errorConflictingDefElem(defel, pstate);
+			dpassword = defel;
+			addFirstPassword = true;
+
+			/*
+			 * Adding and dropping passwords in the same command is not
+			 * supported.
+			 */
+			if (dropFirstPassword || dropSecondPassword || dropAllPasswords)
+				errorConflictingDefElem(defel, pstate);
+		}
+		else if (strcmp(defel->defname, "add-second-password") == 0)
+		{
+			if (dsecondpassword)
+				errorConflictingDefElem(defel, pstate);
+			dsecondpassword = defel;
+			addSecondPassword = true;
+			/*
+			 * Adding and dropping passwords in the same command is not
+			 * supported.
+			 */
+			if (dropFirstPassword || dropSecondPassword || dropAllPasswords)
+				errorConflictingDefElem(defel, pstate);
+		}
+		else if (strcmp(defel->defname, "drop-password") == 0)
+		{
+			char *which = strVal(defel->arg);
+
+			if (strcmp(which, "first") == 0)
+			{
+				if (dropFirstPassword || dropAllPasswords)
+					errorConflictingDefElem(defel, pstate);
+				dropFirstPassword = true;
+			}
+			else if (strcmp(which, "second") == 0)
+			{
+				if (dropSecondPassword || dropAllPasswords)
+					errorConflictingDefElem(defel, pstate);
+				dropSecondPassword = true;
+			}
+			else
+			{
+				if (dropAllPasswords || dropFirstPassword || dropSecondPassword)
+					errorConflictingDefElem(defel, pstate);
+				dropAllPasswords = true;
+			}
+
+			/*
+			 * Adding and dropping passwords in the same command is not
+			 * supported.
+			 */
+			if (addFirstPassword || addSecondPassword || overwriteFirstPassword)
+				errorConflictingDefElem(defel, pstate);
 		}
 		else if (strcmp(defel->defname, "superuser") == 0)
 		{
@@ -832,29 +896,24 @@ AlterRole(ParseState *pstate, AlterRoleStmt *stmt)
 				errorConflictingDefElem(defel, pstate);
 			drolemembers = defel;
 		}
-		else if (strcmp(defel->defname, "validUntil") == 0)
+		else if (strcmp(defel->defname, "validUntil") == 0 ||
+				 strcmp(defel->defname, "first-password-valid-until") == 0)
 		{
 			if (dvalidUntil)
 				errorConflictingDefElem(defel, pstate);
 			dvalidUntil = defel;
+		}
+		else if (strcmp(defel->defname, "second-password-valid-until") == 0)
+		{
+			if (dsecondValidUntil)
+				errorConflictingDefElem(defel, pstate);
+			dsecondValidUntil = defel;
 		}
 		else if (strcmp(defel->defname, "bypassrls") == 0)
 		{
 			if (dbypassRLS)
 				errorConflictingDefElem(defel, pstate);
 			dbypassRLS = defel;
-		}
-		else if (strcmp(defel->defname, "passname") == 0)
-		{
-			if (dpassName)
-				errorConflictingDefElem(defel, pstate);
-			dpassName = defel;
-		}
-		else if (strcmp(defel->defname, "expiresin") == 0)
-		{
-			if (dpassExpiresIn)
-				errorConflictingDefElem(defel, pstate);
-			dpassExpiresIn = defel;
 		}
 		else
 			elog(ERROR, "option \"%s\" not recognized",
@@ -863,6 +922,8 @@ AlterRole(ParseState *pstate, AlterRoleStmt *stmt)
 
 	if (dpassword && dpassword->arg)
 		password = strVal(dpassword->arg);
+	if (dsecondpassword)
+		second_password = strVal(dpassword->arg);
 	if (dconnlimit)
 	{
 		connlimit = intVal(dconnlimit->arg);
@@ -873,8 +934,8 @@ AlterRole(ParseState *pstate, AlterRoleStmt *stmt)
 	}
 	if (dvalidUntil)
 		validUntil = strVal(dvalidUntil->arg);
-	if (dpassName)
-		passname = strVal(dpassName->arg);
+	if (dsecondValidUntil)
+		secondValidUntil = strVal(dsecondValidUntil->arg);
 
 	/*
 	 * Scan the pg_authid relation to be certain the user exists.
@@ -977,28 +1038,46 @@ AlterRole(ParseState *pstate, AlterRoleStmt *stmt)
 										   &validUntil_null);
 	}
 
+	/* Convert secondvaliduntil to internal form */
+	if (dsecondValidUntil)
+	{
+		secondValidUntil_datum = DirectFunctionCall3(timestamptz_in,
+											   CStringGetDatum(secondValidUntil),
+											   ObjectIdGetDatum(InvalidOid),
+											   Int32GetDatum(-1));
+		secondValidUntil_null = false;
+	}
+	else
+	{
+		/* fetch existing setting in case hook needs it */
+		secondValidUntil_datum = SysCacheGetAttr(AUTHNAME, tuple,
+										   Anum_pg_authid_rolsecondvaliduntil,
+										   &secondValidUntil_null);
+	}
+
 	/*
 	 * Call the password checking hook if there is one defined
 	 */
-	if (check_password_hook && password)
-		(*check_password_hook) (rolename,
-								password,
-								get_password_type(password),
-								validUntil_datum,
-								validUntil_null);
+	if (check_password_hook)
+	{
+		if (password)
+			(*check_password_hook) (rolename,
+									password,
+									get_password_type(password),
+									validUntil_datum,
+									validUntil_null);
+
+		if (second_password)
+			(*check_password_hook) (rolename,
+									second_password,
+									get_password_type(second_password),
+									secondValidUntil_datum,
+									secondValidUntil_null);
+	}
 
 	/*
 	 * Build an updated tuple, perusing the information just obtained
 	 */
-
-	passExpiresIn_datum = expires_in_datum(dpassExpiresIn);
-	if (passExpiresIn_datum != PointerGetDatum(NULL))
-	{
-		new_password_record[Anum_pg_auth_password_expiration - 1] = passExpiresIn_datum;
-		new_password_record_repl[Anum_pg_auth_password_expiration - 1] = true;
-	}
-	else
-		new_password_record_nulls[Anum_pg_auth_password_expiration - 1] = true;
 
 	/*
 	 * issuper/createrole/etc
@@ -1057,9 +1136,22 @@ AlterRole(ParseState *pstate, AlterRoleStmt *stmt)
 	/* password */
 	if (password)
 	{
-		char	*shadow_pass;
-		char	*salt = NULL;
-		const char 	*logdetail = NULL;
+		char	   *shadow_pass;
+		const char *logdetail = NULL;
+
+		if (addFirstPassword)
+		{
+			bool	firstPassword_null;
+
+			SysCacheGetAttr(AUTHNAME, tuple,
+							Anum_pg_authid_rolpassword,
+							&firstPassword_null);
+
+			if (!firstPassword_null)
+				ereport(ERROR,
+						(errmsg("'first' password is in use"),
+						errdetail("Use ALTER USER DROP FIRST PASSWORD before using ADD FIRST PASSWORD")));
+		}
 
 		/* Like in CREATE USER, don't allow an empty password. */
 		if (password[0] == '\0' ||
@@ -1067,47 +1159,89 @@ AlterRole(ParseState *pstate, AlterRoleStmt *stmt)
 		{
 			ereport(NOTICE,
 					(errmsg("empty string is not a valid password, clearing password")));
-			new_password_record_nulls[Anum_pg_auth_password_password - 1] = true;
+			new_record_nulls[Anum_pg_authid_rolpassword - 1] = true;
 		}
 		else
 		{
-			if (!validate_and_get_salt(rolename, &salt, &logdetail))
+			char	   *salt;
+
+			if (!get_salt(rolename, &salt, &logdetail))
 				ereport(ERROR,
-						(errmsg("could not get a valid salt for password"),
+						(errcode(ERRCODE_INTERNAL_ERROR),
+						errmsg("could not get a valid salt for password"),
 						errdetail("%s", logdetail)));
 
-			if (salt == NULL)
-				new_password_record_nulls[Anum_pg_auth_password_password - 1] = true;
-			else
-			{
-				/* Encrypt the password to the requested format. */
-				shadow_pass = encrypt_password(Password_encryption, salt, password);
-				new_password_record[Anum_pg_auth_password_password - 1] =
-						CStringGetTextDatum(shadow_pass);
-
-				new_password_record_repl[Anum_pg_auth_password_password - 1] = true;
-
-				if (passname)
-					new_password_record[Anum_pg_auth_password_name - 1] =
-						DirectFunctionCall1(namein, CStringGetDatum(passname));
-				else
-					new_password_record[Anum_pg_auth_password_name - 1] =
-						DirectFunctionCall1(namein, CStringGetDatum(default_password_name));
-			}
+			/* Encrypt the password to the requested format. */
+			shadow_pass = encrypt_password(Password_encryption, salt, password);
+			new_record[Anum_pg_authid_rolpassword - 1] =
+				CStringGetTextDatum(shadow_pass);
 		}
+		new_record_repl[Anum_pg_authid_rolpassword - 1] = true;
+	}
+
+	/* second password */
+	if (second_password)
+	{
+		char	   *shadow_pass;
+		const char *logdetail = NULL;
+		bool		secondPassword_null;
+
+		SysCacheGetAttr(AUTHNAME, tuple,
+						Anum_pg_authid_rolpassword,
+						&secondPassword_null);
+
+		if (!secondPassword_null)
+			ereport(ERROR,
+					(errmsg("'second' password is in use"),
+					errdetail("Use ALTER USER DROP SECOND PASSWORD before using ADD SECOND PASSWORD")));
+
+		/* Like in CREATE USER, don't allow an empty password. */
+		if (second_password[0] == '\0' ||
+			plain_crypt_verify(rolename, second_password, "", &logdetail) == STATUS_OK)
+		{
+			ereport(NOTICE,
+					(errmsg("empty string is not a valid password, clearing password")));
+			new_record_nulls[Anum_pg_authid_rolsecondpassword - 1] = true;
+		}
+		else
+		{
+			char	   *salt;
+
+			if (!get_salt(rolename, &salt, &logdetail))
+				ereport(ERROR,
+						(errcode(ERRCODE_INTERNAL_ERROR),
+						errmsg("could not get a valid salt for password"),
+						errdetail("%s", logdetail)));
+
+			/* Encrypt the password to the requested format. */
+			shadow_pass = encrypt_password(Password_encryption, salt, second_password);
+			new_record[Anum_pg_authid_rolsecondpassword - 1] =
+				CStringGetTextDatum(shadow_pass);
+		}
+		new_record_repl[Anum_pg_authid_rolsecondpassword - 1] = true;
 	}
 
 	/* unset password */
-	if (dpassword && dpassword->arg == NULL)
+	if (dropFirstPassword || dropAllPasswords)
 	{
-		new_password_record_repl[Anum_pg_auth_password_password - 1] = true;
-		new_password_record_nulls[Anum_pg_auth_password_password - 1] = true;
+		new_record_repl[Anum_pg_authid_rolpassword - 1] = true;
+		new_record_nulls[Anum_pg_authid_rolpassword - 1] = true;
+	}
+
+	if (dropSecondPassword || dropAllPasswords)
+	{
+		new_record_repl[Anum_pg_authid_rolsecondpassword - 1] = true;
+		new_record_nulls[Anum_pg_authid_rolsecondpassword - 1] = true;
 	}
 
 	/* valid until */
 	new_record[Anum_pg_authid_rolvaliduntil - 1] = validUntil_datum;
 	new_record_nulls[Anum_pg_authid_rolvaliduntil - 1] = validUntil_null;
 	new_record_repl[Anum_pg_authid_rolvaliduntil - 1] = true;
+	/* second password valid until */
+	new_record[Anum_pg_authid_rolsecondvaliduntil - 1] = secondValidUntil_datum;
+	new_record_nulls[Anum_pg_authid_rolsecondvaliduntil - 1] = secondValidUntil_null;
+	new_record_repl[Anum_pg_authid_rolsecondvaliduntil - 1] = true;
 
 	if (dbypassRLS)
 	{
@@ -1118,52 +1252,11 @@ AlterRole(ParseState *pstate, AlterRoleStmt *stmt)
 	new_tuple = heap_modify_tuple(tuple, pg_authid_dsc, new_record,
 								  new_record_nulls, new_record_repl);
 	CatalogTupleUpdate(pg_authid_rel, &tuple->t_self, new_tuple);
+
+	InvokeObjectPostAlterHook(AuthIdRelationId, roleid, 0);
+
 	ReleaseSysCache(tuple);
 	heap_freetuple(new_tuple);
-
-	if (new_password_record_repl[Anum_pg_auth_password_password - 1] == true
-		|| new_password_record_repl[Anum_pg_auth_password_expiration - 1] == true)
-	{
-		Relation	pg_auth_password_rel;
-		TupleDesc	pg_auth_password_dsc;
-		HeapTuple   password_tuple;
-
-		pg_auth_password_rel = table_open(AuthPasswordRelationId, RowExclusiveLock);
-		pg_auth_password_dsc = RelationGetDescr(pg_auth_password_rel);
-		if (dpassName)
-			password_tuple = SearchSysCache2(AUTHPASSWORDNAME, ObjectIdGetDatum(roleid), CStringGetDatum(passname));
-		else
-			password_tuple = SearchSysCache2(AUTHPASSWORDNAME, ObjectIdGetDatum(roleid), CStringGetDatum(default_password_name));
-
-		if (new_password_record_nulls[Anum_pg_auth_password_password - 1] == true) /* delete existing password */
-		{
-			if (HeapTupleIsValid(password_tuple))
-			{
-				CatalogTupleDelete(pg_auth_password_rel, &password_tuple->t_self);
-				ReleaseSysCache(password_tuple);
-			}
-		}
-		else if (HeapTupleIsValid(password_tuple)) /* update existing password */
-		{
-			new_tuple = heap_modify_tuple(password_tuple, pg_auth_password_dsc, new_password_record,
-										new_password_record_nulls, new_password_record_repl);
-			CatalogTupleUpdate(pg_auth_password_rel, &password_tuple->t_self, new_tuple);
-			ReleaseSysCache(password_tuple);
-			heap_freetuple(new_tuple);
-		}
-		else /* insert new password */
-		{
-			new_password_record[Anum_pg_auth_password_roleid - 1] = roleid;
-
-			new_tuple = heap_form_tuple(pg_auth_password_dsc,
-										new_password_record, new_password_record_nulls);
-			CatalogTupleInsert(pg_auth_password_rel, new_tuple);
-			heap_freetuple(new_tuple);
-		}
-
-		table_close(pg_auth_password_rel, NoLock);
-	}
-	InvokeObjectPostAlterHook(AuthIdRelationId, roleid, 0);
 
 	InitGrantRoleOptions(&popt);
 
@@ -1285,6 +1378,7 @@ AlterRoleSet(AlterRoleSetStmt *stmt)
 	return roleid;
 }
 
+
 /*
  * DROP ROLE
  */
@@ -1292,8 +1386,7 @@ void
 DropRole(DropRoleStmt *stmt)
 {
 	Relation	pg_authid_rel,
-				pg_auth_members_rel,
-				pg_auth_password_rel;
+				pg_auth_members_rel;
 	ListCell   *item;
 	List	   *role_addresses = NIL;
 
@@ -1310,7 +1403,6 @@ DropRole(DropRoleStmt *stmt)
 	 */
 	pg_authid_rel = table_open(AuthIdRelationId, RowExclusiveLock);
 	pg_auth_members_rel = table_open(AuthMemRelationId, RowExclusiveLock);
-	pg_auth_password_rel = table_open(AuthPasswordRelationId, RowExclusiveLock);
 
 	foreach(item, stmt->roles)
 	{
@@ -1453,29 +1545,6 @@ DropRole(DropRoleStmt *stmt)
 		systable_endscan(sscan);
 
 		/*
-		 * Drop password(s)
-		 */
-		ScanKeyInit(&scankey,
-					Anum_pg_auth_password_roleid,
-					BTEqualStrategyNumber, F_OIDEQ,
-					ObjectIdGetDatum(roleid));
-
-		sscan = systable_beginscan(pg_auth_password_rel, AuthPasswordRoleOidIndexId,
-								   true, NULL, 1, &scankey);
-
-		while (HeapTupleIsValid(tmp_tuple = systable_getnext(sscan)))
-		{
-			CatalogTupleDelete(pg_auth_password_rel, &tmp_tuple->t_self);
-		}
-
-		systable_endscan(sscan);
-
-		/*
-		 * Remove settings for this role.
-		 */
-		DropSetting(InvalidOid, roleid);
-
-		/*
 		 * Advance command counter so that later iterations of this loop will
 		 * see the changes already made.  This is essential if, for example,
 		 * we are trying to drop both a role and one of its direct members ---
@@ -1557,7 +1626,6 @@ DropRole(DropRoleStmt *stmt)
 	 * Now we can clean up; but keep locks until commit.
 	 */
 	table_close(pg_auth_members_rel, NoLock);
-	table_close(pg_auth_password_rel, NoLock);
 	table_close(pg_authid_rel, NoLock);
 }
 
@@ -1568,15 +1636,11 @@ ObjectAddress
 RenameRole(const char *oldname, const char *newname)
 {
 	HeapTuple	oldtuple,
-				newtuple,
-				passtuple;
+				newtuple;
 	TupleDesc	dsc;
-	ScanKeyData scankey;
-	SysScanDesc sscan;
-
 	Relation	rel;
 	Datum		datum;
-	bool		isnull = true;
+	bool		isnull;
 	Datum		repl_val[Natts_pg_authid];
 	bool		repl_null[Natts_pg_authid];
 	bool		repl_repl[Natts_pg_authid];
@@ -1584,7 +1648,6 @@ RenameRole(const char *oldname, const char *newname)
 	Oid			roleid;
 	ObjectAddress address;
 	Form_pg_authid authform;
-	Relation	pg_auth_password_rel;
 
 	rel = table_open(AuthIdRelationId, RowExclusiveLock);
 	dsc = RelationGetDescr(rel);
@@ -1681,38 +1744,17 @@ RenameRole(const char *oldname, const char *newname)
 															   CStringGetDatum(newname));
 	repl_null[Anum_pg_authid_rolname - 1] = false;
 
-	ScanKeyInit(&scankey,
-				Anum_pg_auth_password_roleid,
-				BTEqualStrategyNumber, F_OIDEQ,
-				ObjectIdGetDatum(roleid));
+	datum = heap_getattr(oldtuple, Anum_pg_authid_rolpassword, dsc, &isnull);
 
-	pg_auth_password_rel = table_open(AuthPasswordRelationId, RowExclusiveLock);
-
-	sscan = systable_beginscan(pg_auth_password_rel, AuthPasswordRoleOidIndexId,
-								true, NULL, 1, &scankey);
-
-	while (HeapTupleIsValid(passtuple = systable_getnext(sscan)))
+	if (!isnull && get_password_type(TextDatumGetCString(datum)) == PASSWORD_TYPE_MD5)
 	{
-		datum = SysCacheGetAttr(AUTHPASSWORDNAME, passtuple,
-							Anum_pg_auth_password_password, &isnull);
+		/* MD5 uses the username as salt, so just clear it on a rename */
+		repl_repl[Anum_pg_authid_rolpassword - 1] = true;
+		repl_null[Anum_pg_authid_rolpassword - 1] = true;
 
-		if (!isnull && get_password_type(TextDatumGetCString(datum)) == PASSWORD_TYPE_MD5)
-		{
-
-			/* MD5 uses the username as salt, so just clear it on a rename */
-
-			if (HeapTupleIsValid(passtuple))
-			{
-				CatalogTupleDelete(pg_auth_password_rel, &passtuple->t_self);
-				ereport(NOTICE,
-					(errmsg("MD5 password cleared because of role rename")));
-
-			}
-		}
+		ereport(NOTICE,
+				(errmsg("MD5 password cleared because of role rename")));
 	}
-
-	systable_endscan(sscan);
-	table_close(pg_auth_password_rel, NoLock);
 
 	newtuple = heap_modify_tuple(oldtuple, dsc, repl_val, repl_null, repl_repl);
 	CatalogTupleUpdate(rel, &oldtuple->t_self, newtuple);

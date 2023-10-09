@@ -1306,10 +1306,10 @@ AlterOnlyOptRoleElem:
 					bool first = $1;
 
 					if (first)
-						$$ = makeDefElem("first-password-validUntil",
+						$$ = makeDefElem("first-password-valid-until",
 										(Node *) makeString($4), @1);
 					else
-						$$ = makeDefElem("second-password-validUntil",
+						$$ = makeDefElem("second-password-valid-until",
 										(Node *) makeString($4), @1);
 				}
 		;
