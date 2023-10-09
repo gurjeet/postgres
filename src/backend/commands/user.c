@@ -1191,7 +1191,7 @@ AlterRole(ParseState *pstate, AlterRoleStmt *stmt)
 		bool		secondPassword_null;
 
 		SysCacheGetAttr(AUTHNAME, tuple,
-						Anum_pg_authid_rolpassword,
+						Anum_pg_authid_rolsecondpassword,
 						&secondPassword_null);
 
 		if (!secondPassword_null)

@@ -1301,16 +1301,16 @@ AlterOnlyOptRoleElem:
 				{
 					$$ = makeDefElem("drop-all-password", (Node *) NULL, @1);
 				}
-			| OptFirstOrSecond VALID UNTIL Sconst
+			| OptFirstOrSecond PASSWORD VALID UNTIL Sconst
 				{
 					bool first = $1;
 
 					if (first)
 						$$ = makeDefElem("first-password-valid-until",
-										(Node *) makeString($4), @1);
+										(Node *) makeString($5), @1);
 					else
 						$$ = makeDefElem("second-password-valid-until",
-										(Node *) makeString($4), @1);
+										(Node *) makeString($5), @1);
 				}
 		;
 
