@@ -1181,8 +1181,8 @@ AlterRole(ParseState *pstate, AlterRoleStmt *stmt)
 
 			if (!firstPassword_null)
 				ereport(ERROR,
-						(errmsg("'first' password is in use"),
-						errdetail("Use ALTER USER DROP FIRST PASSWORD before using ADD FIRST PASSWORD")));
+						(errmsg("'first' password is already in use"),
+						errdetail("Use ALTER ROLE DROP FIRST PASSWORD")));
 		}
 
 		/* Like in CREATE USER, don't allow an empty password. */
@@ -1224,8 +1224,8 @@ AlterRole(ParseState *pstate, AlterRoleStmt *stmt)
 
 		if (!secondPassword_null)
 			ereport(ERROR,
-					(errmsg("'second' password is in use"),
-					errdetail("Use ALTER USER DROP SECOND PASSWORD before using ADD SECOND PASSWORD")));
+					(errmsg("'second' password is already in use"),
+					errdetail("Use ALTER ROLE DROP SECOND PASSWORD")));
 
 		/* Like in CREATE USER, don't allow an empty password. */
 		if (second_password[0] == '\0' ||
