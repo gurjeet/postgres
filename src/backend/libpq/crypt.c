@@ -42,8 +42,10 @@ get_role_passwords(const char *role, const char **logdetail, int *num_passwords)
 	HeapTuple	roleTup;
 	Datum		datum;
 	Datum		second_datum;
-	bool		isnull;
-	bool		second_isnull;
+	bool		vuntil_isnull;
+	bool		second_vuntil_isnull;
+	bool		password_isnull;
+	bool		second_password_isnull;
 	char	   *shadow_pass;
 	char	   *second_shadow_pass;
 
@@ -59,27 +61,32 @@ get_role_passwords(const char *role, const char **logdetail, int *num_passwords)
 	}
 
 	datum = SysCacheGetAttr(AUTHNAME, roleTup,
-							Anum_pg_authid_rolpassword, &isnull);
+									Anum_pg_authid_rolpassword,
+									&password_isnull);
 	second_datum = SysCacheGetAttr(AUTHNAME, roleTup,
-							Anum_pg_authid_rolsecondpassword, &second_isnull);
-	if (isnull && second_isnull)
+											Anum_pg_authid_rolsecondpassword,
+											&second_password_isnull);
+	if (password_isnull && second_password_isnull)
 	{
 		ReleaseSysCache(roleTup);
 		*logdetail = psprintf(_("User \"%s\" has no password assigned."),
 							  role);
 		return NULL;			/* user has no password */
 	}
-	shadow_pass = TextDatumGetCString(datum);
-	second_shadow_pass = TextDatumGetCString(second_datum);
+
+	if (!password_isnull)
+		shadow_pass = TextDatumGetCString(datum);
+	if (!second_password_isnull)
+		second_shadow_pass = TextDatumGetCString(second_datum);
 
 	datum = SysCacheGetAttr(AUTHNAME, roleTup,
-							Anum_pg_authid_rolvaliduntil, &isnull);
-	if (!isnull)
-		vuntil = DatumGetTimestampTz(datum);
-
+							Anum_pg_authid_rolvaliduntil, &vuntil_isnull);
 	second_datum = SysCacheGetAttr(AUTHNAME, roleTup,
-							Anum_pg_authid_rolsecondvaliduntil, &second_isnull);
-	if (!second_isnull)
+							Anum_pg_authid_rolsecondvaliduntil,
+							&second_vuntil_isnull);
+	if (!vuntil_isnull)
+		vuntil = DatumGetTimestampTz(datum);
+	if (!second_vuntil_isnull)
 		second_vuntil = DatumGetTimestampTz(second_datum);
 
 	ReleaseSysCache(roleTup);
@@ -88,21 +95,26 @@ get_role_passwords(const char *role, const char **logdetail, int *num_passwords)
 	 * Password OK, but check to be sure we are not past rolvaliduntil
 	 */
 	current_ts = GetCurrentTimestamp();
-	*num_passwords = (!isnull && vuntil >= current_ts)
-						+ (!second_isnull && second_vuntil >= current_ts);
+	*num_passwords = (!password_isnull &&
+						!vuntil_isnull &&
+						vuntil >= current_ts)
+					+ (!second_password_isnull &&
+						!second_vuntil_isnull &&
+						second_vuntil >= current_ts);
 
 	if (*num_passwords >= 1)
 	{
 		int i = 0;
 		char **passwords = palloc(sizeof(char *) * (*num_passwords));
 
-		if (!isnull && vuntil >= current_ts)
+		if (!password_isnull && !vuntil_isnull && vuntil >= current_ts)
 		{
 			passwords[i] = shadow_pass;
 			i++;
 		}
 
-		if (!second_isnull && second_vuntil >= current_ts)
+		if (!second_password_isnull && !second_vuntil_isnull &&
+			second_vuntil >= current_ts)
 		{
 			passwords[i] = second_shadow_pass;
 			i++;
