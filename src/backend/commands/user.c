@@ -30,7 +30,6 @@
 #include "commands/defrem.h"
 #include "commands/seclabel.h"
 #include "commands/user.h"
-#include "common/cryptohash.h"
 #include "common/scram-common.h"
 #include "libpq/crypt.h"
 #include "libpq/scram.h"
@@ -132,7 +131,7 @@ have_createrole_privilege(void)
  * Inspect the current passwords of a role, and return the salt that can be used
  * for hashing of newer passwords.
  *
- * Returns false on error, and true otherwise. On error the reason is stored in
+ * Returns success on error, and false otherwise. On error the reason is stored in
  * logdetail. On success, salt may be null which indicates that the caller is
  * free to generate a new salt.
  */
@@ -158,7 +157,7 @@ get_salt(char *rolename, char **salt, const char **logdetail)
 	current_secrets = get_role_passwords(rolename, logdetail, &num_secrets);
 	if (num_secrets == 0)
 	{
-		*salt = NULL; /* No existing passwords, allow one to be generated */
+		*salt = NULL; /* No existing passwords, allow salt to be generated */
 		return true;
 	}
 

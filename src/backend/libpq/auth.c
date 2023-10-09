@@ -831,6 +831,7 @@ CheckPWChallengeAuth(Port *port, const char **logdetail)
 	int			auth_result = STATUS_ERROR;
 	int			i, num_passwords;
 	char	  **passwords;
+	PasswordType	pwtype;
 
 	Assert(port->hba->auth_method == uaSCRAM ||
 		   port->hba->auth_method == uaMD5);
@@ -839,23 +840,45 @@ CheckPWChallengeAuth(Port *port, const char **logdetail)
 	passwords = get_role_passwords(port->user_name, logdetail, &num_passwords);
 
 	/*
+	 * If the user does not exist, or has no passwords or they're all expired,
+	 * we still go through the motions of authentication, to avoid revealing to
+	 * the client that the user didn't exist.  If 'md5' is allowed, we choose
+	 * whether to use 'md5' or 'scram-sha-256' authentication based on current
+	 * password_encryption setting.  The idea is that most genuine users
+	 * probably have a password of that type, and if we pretend that this user
+	 * had a password of that type, too, it "blends in" best.
+	 */
+	if (!passwords)
+		pwtype = Password_encryption;
+
+	/*
 	 * If 'md5' authentication is allowed, decide whether to perform 'md5' or
 	 * 'scram-sha-256' authentication based on the type of password the user
-	 * has.  If there's a SCRAM PW available then we'll do SCRAM, otherwise we
+	 * has.  If there's a SCRAM password available then we'll do SCRAM, otherwise we
 	 * will fall back to trying to use MD5.
 	 *
 	 * If MD5 authentication is not allowed, always use SCRAM.  If the user
 	 * had an MD5 password, CheckSASLAuth() with the SCRAM mechanism will
 	 * fail.
 	 */
-	if (passwords != NULL)
+	if (passwords == NULL)
+	{
+		if (port->hba->auth_method == uaMD5 && pwtype == PASSWORD_TYPE_MD5)
+			auth_result = CheckMD5Auth(port, (const char **) NULL, 0, logdetail);
+		else
+			auth_result = CheckSASLAuth(&pg_be_scram_mech, port,
+										(const char **) NULL, 0, logdetail);
+	}
+	else
 	{
 		for (i = 0; i < num_passwords; i++)
+		{
 			if (get_password_type(passwords[i]) == PASSWORD_TYPE_SCRAM_SHA_256)
 			{
 				scram_pw_avail = true;
 				break;
 			}
+		}
 
 		if (port->hba->auth_method == uaMD5 && !scram_pw_avail)
 			auth_result = CheckMD5Auth(port, (const char **) passwords, num_passwords, logdetail);
@@ -872,6 +895,16 @@ CheckPWChallengeAuth(Port *port, const char **logdetail)
 					(errmsg("Password %d was null", i)));
 		}
 		pfree(passwords);
+	}
+
+	/*
+	 * If get_role_passwords() returned error, return error, even if the
+	 * authentication succeeded.
+	 */
+	if (!passwords)
+	{
+		Assert(auth_result != STATUS_OK);
+		return STATUS_ERROR;
 	}
 
 	if (auth_result == STATUS_OK)
