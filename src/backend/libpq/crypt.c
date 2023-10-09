@@ -22,120 +22,100 @@
 #include "libpq/scram.h"
 #include "miscadmin.h"
 #include "utils/builtins.h"
-#include "utils/catcache.h"
 #include "utils/syscache.h"
 #include "utils/timestamp.h"
 
 
 /*
- * Fetch stored password for a user, for authentication.
+ * Fetch valid stored passwords for a user, for authentication.
  *
  * On error, returns NULL, and stores a palloc'd string describing the reason,
  * for the postmaster log, in *logdetail.  The error reason should *not* be
  * sent to the client, to avoid giving away user information!
  */
 char **
-get_role_passwords(const char *role, const char **logdetail, int *num)
+get_role_passwords(const char *role, const char **logdetail, int *num_passwords)
 {
+	TimestampTz vuntil = 0;
+	TimestampTz second_vuntil = 0;
+	TimestampTz current_ts;
 	HeapTuple	roleTup;
 	Datum		datum;
-	TimestampTz current, vuntil = 0;
-
+	Datum		second_datum;
 	bool		isnull;
-	char	   **passwords;
-	CatCList   *passlist;
-	int		    i, j = 0, num_valid_passwords = 0;
+	bool		second_isnull;
+	char	   *shadow_pass;
+	char	   *second_shadow_pass;
 
-	*num = 0;
+	*num_passwords = 0;
 
 	/* Get role info from pg_authid */
 	roleTup = SearchSysCache1(AUTHNAME, PointerGetDatum(role));
 	if (!HeapTupleIsValid(roleTup))
 	{
-		*logdetail = psprintf(_("Role \"%s\" does not exist."), role);
+		*logdetail = psprintf(_("Role \"%s\" does not exist."),
+							  role);
 		return NULL;			/* no such user */
 	}
+
+	datum = SysCacheGetAttr(AUTHNAME, roleTup,
+							Anum_pg_authid_rolpassword, &isnull);
+	second_datum = SysCacheGetAttr(AUTHNAME, roleTup,
+							Anum_pg_authid_rolsecondpassword, &second_isnull);
+	if (isnull && second_isnull)
+	{
+		ReleaseSysCache(roleTup);
+		*logdetail = psprintf(_("User \"%s\" has no password assigned."),
+							  role);
+		return NULL;			/* user has no password */
+	}
+	shadow_pass = TextDatumGetCString(datum);
+	second_shadow_pass = TextDatumGetCString(second_datum);
 
 	datum = SysCacheGetAttr(AUTHNAME, roleTup,
 							Anum_pg_authid_rolvaliduntil, &isnull);
 	if (!isnull)
 		vuntil = DatumGetTimestampTz(datum);
 
-	current = GetCurrentTimestamp();
+	second_datum = SysCacheGetAttr(AUTHNAME, roleTup,
+							Anum_pg_authid_rolsecondvaliduntil, &second_isnull);
+	if (!second_isnull)
+		second_vuntil = DatumGetTimestampTz(second_datum);
+
+	ReleaseSysCache(roleTup);
 
 	/*
-	 * Check to be sure we are not past rolvaliduntil
+	 * Password OK, but check to be sure we are not past rolvaliduntil
 	 */
-	if (!isnull && vuntil < current)
+	current_ts = GetCurrentTimestamp();
+	*num_passwords = (!isnull && vuntil >= current_ts)
+						+ (!second_isnull && second_vuntil >= current_ts);
+
+	if (*num_passwords >= 1)
 	{
-		/*
-		 * Although it is the role that has expired, not one of its passwords,
-		 * below we complain that the password has expired. This is to maintain
-		 * compatibility with external tools that may have come to depend on
-		 * this message when a role expires.
-		 */
+		int i = 0;
+		char **passwords = palloc(sizeof(char *) * (*num_passwords));
+
+		if (!isnull && vuntil >= current_ts)
+		{
+			passwords[i] = shadow_pass;
+			i++;
+		}
+
+		if (!second_isnull && second_vuntil >= current_ts)
+		{
+			passwords[i] = second_shadow_pass;
+			i++;
+		}
+
+		return passwords;
+	}
+	else
+	{
 		*logdetail = psprintf(_("User \"%s\" has an expired password."),
 							  role);
 		return NULL;
 	}
-
-	datum = SysCacheGetAttr(AUTHNAME, roleTup, Anum_pg_authid_oid, &isnull);
-	ReleaseSysCache(roleTup);
-
-	/* Find any existing password that is not the one being updated, to get the salt */
-	passlist = SearchSysCacheList1(AUTHPASSWORDNAME, datum);
-
-	if (passlist->n_members == 0)
-	{
-		*logdetail = psprintf(_("User \"%s\" has no password assigned."),
-							  role);
-		ReleaseCatCacheList(passlist);
-		return NULL;			/* user has no password */
-	}
-
-	/*
-	 * TODO: Merge this and the following loop into one; allocate
-	 * valid_passwords array as long as n_members, then use repalloc() to shrink
-	 * the valid_passwords array.
-	 */
-	for (i = 0; i < passlist->n_members; i++)
-	{
-		HeapTuple	tup = &passlist->members[i]->tuple;
-
-		datum = SysCacheGetAttr(AUTHPASSWORDNAME, tup,
-							Anum_pg_auth_password_expiration, &isnull);
-
-		if (!isnull)
-			vuntil = DatumGetTimestampTz(datum);
-
-		if (isnull || vuntil > current)
-			num_valid_passwords++;
-	}
-
-	passwords = palloc0(sizeof(char *) * num_valid_passwords);
-	*num = num_valid_passwords;
-
-	for (i = 0; i < passlist->n_members; i++)
-	{
-		HeapTuple	tup = &passlist->members[i]->tuple;
-
-		datum = SysCacheGetAttr(AUTHPASSWORDNAME, tup,
-							Anum_pg_auth_password_expiration, &isnull);
-
-		if (!isnull)
-			vuntil = DatumGetTimestampTz(datum);
-
-		if (isnull || vuntil > current)
-		{
-			datum = SysCacheGetAttr(AUTHPASSWORDNAME, tup,
-								Anum_pg_auth_password_password, &isnull);
-			passwords[j++] = pstrdup(TextDatumGetCString(datum));
-		}
-	}
-
-	ReleaseCatCacheList(passlist);
-
-	return passwords;
 }
 
 /*
