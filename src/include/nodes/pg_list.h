@@ -41,18 +41,21 @@
 
 #include "nodes/nodes.h"
 
-
-typedef union ListCell
+/* TODO: Define ListCell as below, so that none of the user of ListCell have to change anything
+ */
+typedef int64 ListCell;
+typedef union ListCell1
 {
 	void	   *ptr_value;
 	int			int_value;
+	int64		int64_value;
 	Oid			oid_value;
 	TransactionId xid_value;
-} ListCell;
+} ListCell1;
 
 typedef struct List
 {
-	NodeTag		type;			/* T_List, T_IntList, T_OidList, or T_XidList */
+	NodeTag		type;			/* T_List, T_IntList, T_Int64List, T_OidList, or T_XidList */
 	int			length;			/* number of elements currently present */
 	int			max_length;		/* allocated length of elements[] */
 	ListCell   *elements;		/* re-allocatable array of cells */
@@ -60,6 +63,39 @@ typedef struct List
 	ListCell	initial_elements[FLEXIBLE_ARRAY_MEMBER];
 	/* If elements == initial_elements, it's not a separate allocation */
 } List;
+
+/*
+ * The types ListCell32/64/P and List32/64 are private to this file, and are not
+ * supposed to be used directly by the List users.
+ */
+typedef int32 ListCell32;
+typedef int64 ListCell64;
+
+#if SIZEOF_VOID_P == 4
+typedef ListCell32 ListCellP;
+#elif SIZEOF_VOID_P == 8
+typedef ListCell64 ListCellP;
+#else
+#error List cell of type pointer needs implementation
+#endif
+
+typedef struct List32
+{
+	NodeTag		type;
+	int			length;
+	int			max_length;
+	ListCell32 *elements;
+	ListCell32	initial_elements[FLEXIBLE_ARRAY_MEMBER];
+} List32;
+
+typedef struct List64
+{
+	NodeTag		type;
+	int			length;
+	int			max_length;
+	ListCell64 *elements;
+	ListCell64	initial_elements[FLEXIBLE_ARRAY_MEMBER];
+} List64;
 
 /*
  * The *only* valid representation of an empty list is NIL; in other
@@ -130,11 +166,32 @@ list_head(const List *l)
 	return l ? &l->elements[0] : NULL;
 }
 
+#define list_elements(l) (l->type == T_Int64List			\
+							? ((ListCell64*)(l)->elements)	\
+							: (l)->elements)
+
+#define list_nth_elem_addr(l, n) 				\
+			((l)->elements						\
+			+ ((n) * ((l)->type == T_Int64List	\
+						? sizeof(int64)			\
+						: sizeof(int32))))
+
 /* Fetch address of list's last cell; NULL if empty list */
 static inline ListCell *
 list_tail(const List *l)
 {
+#if 0
 	return l ? &l->elements[l->length - 1] : NULL;
+#elif 1
+	return l ? list_nth_elem_addr(l, l->length-1) : NULL;
+#elif 0
+	return (l ? (ListCell*) (& (list_elements(l)[l->length - 1])): NULL);
+#else
+	return ( !l ? NULL
+				: (l->type == T_Int64List
+					? (ListCell*) &((ListCell64*)l->elements)[l->length - 1]
+					: &l->elements[l->length - 1] ));
+#endif
 }
 
 /* Fetch address of list's second cell, if it has one, else NULL */
@@ -142,7 +199,11 @@ static inline ListCell *
 list_second_cell(const List *l)
 {
 	if (l && l->length >= 2)
+#if 0
 		return &l->elements[1];
+#else
+		return list_nth_elem_addr(l, 1);
+#endif
 	else
 		return NULL;
 }
@@ -169,14 +230,38 @@ list_length(const List *l)
  * linitial() than lfirst(): given a List, lsecond() returns the data
  * in the second list cell.
  */
+#if 0
 #define lfirst(lc)				((lc)->ptr_value)
+#elif SIZEOF_VOID_P == 4
+#define lfirst(lc)				((void*)(lc))
+#elif SIZEOF_VOID_P == 8
+#define lfirst(lc)				((void*)(lc))
+#endif
+#if 0
 #define lfirst_int(lc)			((lc)->int_value)
+#else
+#define lfirst_int(lc)			((int32)(intptr_t)(lc))
+#endif
+#if 0
+#define lfirst_int64(lc)		((lc)->int64_value)
+#else
+#define lfirst_int64(lc)		((lc))
+#endif
+#if 0
 #define lfirst_oid(lc)			((lc)->oid_value)
+#else
+#define lfirst_oid(lc)			((Oid)(intptr_t)(lc))
+#endif
+#if 0
 #define lfirst_xid(lc)			((lc)->xid_value)
+#else
+#define lfirst_xid(lc)			((TransactionId)(intptr_t)(lc))
+#endif
 #define lfirst_node(type,lc)	castNode(type, lfirst(lc))
 
 #define linitial(l)				lfirst(list_nth_cell(l, 0))
 #define linitial_int(l)			lfirst_int(list_nth_cell(l, 0))
+#define linitial_int64(l)		lfirst_int64(list_nth_cell(l, 0))
 #define linitial_oid(l)			lfirst_oid(list_nth_cell(l, 0))
 #define linitial_node(type,l)	castNode(type, linitial(l))
 
@@ -197,6 +282,7 @@ list_length(const List *l)
 
 #define llast(l)				lfirst(list_last_cell(l))
 #define llast_int(l)			lfirst_int(list_last_cell(l))
+#define llast_int64(l)			lfirst_int64(list_last_cell(l))
 #define llast_oid(l)			lfirst_oid(list_last_cell(l))
 #define llast_xid(l)			lfirst_xid(list_last_cell(l))
 #define llast_node(type,l)		castNode(type, llast(l))
@@ -204,10 +290,11 @@ list_length(const List *l)
 /*
  * Convenience macros for building fixed-length lists
  */
-#define list_make_ptr_cell(v)	((ListCell) {.ptr_value = (v)})
-#define list_make_int_cell(v)	((ListCell) {.int_value = (v)})
-#define list_make_oid_cell(v)	((ListCell) {.oid_value = (v)})
-#define list_make_xid_cell(v)	((ListCell) {.xid_value = (v)})
+#define list_make_ptr_cell(  v)	((ListCell) {.ptr_value   = (v)})
+#define list_make_int_cell(  v)	((ListCell) {.int_value   = (v)})
+#define list_make_int64_cell(v)	((ListCell) {.int64_value = (v)})
+#define list_make_oid_cell(  v)	((ListCell) {.oid_value   = (v)})
+#define list_make_xid_cell(  v)	((ListCell) {.xid_value   = (v)})
 
 #define list_make1(x1) \
 	list_make1_impl(T_List, list_make_ptr_cell(x1))
@@ -238,6 +325,9 @@ list_length(const List *l)
 	list_make5_impl(T_IntList, list_make_int_cell(x1), list_make_int_cell(x2), \
 					list_make_int_cell(x3), list_make_int_cell(x4), \
 					list_make_int_cell(x5))
+
+#define list_make1_int64(x1) \
+	list_make1_impl(T_Int64List, list_make_int64_cell(x1))
 
 #define list_make1_oid(x1) \
 	list_make1_impl(T_OidList, list_make_oid_cell(x1))
@@ -468,6 +558,7 @@ for_each_cell_setup(const List *lst, const ListCell *initcell)
  */
 #define foreach_ptr(type, var, lst) foreach_internal(type, *, var, lst, lfirst)
 #define foreach_int(var, lst)	foreach_internal(int, , var, lst, lfirst_int)
+#define foreach_int64(var, lst)	foreach_internal(int64, , var, lst, lfirst_int64)
 #define foreach_oid(var, lst)	foreach_internal(Oid, , var, lst, lfirst_oid)
 #define foreach_xid(var, lst)	foreach_internal(TransactionId, , var, lst, lfirst_xid)
 
@@ -610,6 +701,7 @@ extern List *list_make5_impl(NodeTag t, ListCell datum1, ListCell datum2,
 
 extern pg_nodiscard List *lappend(List *list, void *datum);
 extern pg_nodiscard List *lappend_int(List *list, int datum);
+extern pg_nodiscard List *lappend_int64(List *list, int64 datum);
 extern pg_nodiscard List *lappend_oid(List *list, Oid datum);
 extern pg_nodiscard List *lappend_xid(List *list, TransactionId datum);
 
@@ -629,6 +721,7 @@ extern pg_nodiscard List *list_truncate(List *list, int new_size);
 extern bool list_member(const List *list, const void *datum);
 extern bool list_member_ptr(const List *list, const void *datum);
 extern bool list_member_int(const List *list, int datum);
+extern bool list_member_int64(const List *list, int64 datum);
 extern bool list_member_oid(const List *list, Oid datum);
 extern bool list_member_xid(const List *list, TransactionId datum);
 
