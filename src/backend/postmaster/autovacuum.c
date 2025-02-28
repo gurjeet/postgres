@@ -115,7 +115,7 @@
  * GUC parameters
  */
 bool		autovacuum_start_daemon = false;
-bool		autovacuum_disable_vacuum_truncate = false;
+bool		autovacuum_vacuum_truncate = true;
 int			autovacuum_worker_slots;
 int			autovacuum_max_workers;
 int			autovacuum_work_mem = -1;
@@ -2819,7 +2819,7 @@ table_recheck_autovac(Oid relid, HTAB *table_toast_map,
 		 * their reloptions (or reloption defaults) later.
 		 */
 		tab->at_params.index_cleanup = VACOPTVALUE_UNSPECIFIED;
-		tab->at_params.truncate = autovacuum_disable_vacuum_truncate
+		tab->at_params.truncate = (autovacuum_vacuum_truncate == false)
 									? VACOPTVALUE_DISABLED
 									: VACOPTVALUE_UNSPECIFIED;
 		/* As of now, we don't support parallel vacuum for autovacuum */

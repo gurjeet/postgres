@@ -8789,6 +8789,42 @@ COPY postgres_log FROM '/full/path/to/logfile.csv' WITH csv;
        </listitem>
       </varlistentry>
 
+      <varlistentry id="guc-autovacuum-vacuum-truncate" xreflabel="autovacuum_vacuum_truncate">
+       <term><varname>autovacuum_vacuum_truncate</varname> (<type>boolean</type>)
+       <indexterm>
+        <primary><varname>autovacuum_vacuum_truncate</varname></primary>
+        <secondary>configuration parameter</secondary>
+       </indexterm>
+       </term>
+       <listitem>
+        <para>
+         Enables or disables autovacuum to try to truncate off any empty pages
+         at the end of the tables, as it processes them. The default value is
+         <literal>true</literal>.
+
+         If <literal>true</literal>, autovacuum will perforn the truncation and
+         the disk space for the truncated pages is returned to the operating
+         system.
+
+         This is normally the desired behavior and is the default unless the
+         <literal>vacuum_truncate</literal> option for a table being vacuumed
+         has been set to <literal>false</literal>.
+
+         If <literal>false</literal>, autovacuum will not perform the truncation
+         on any tables it vacuums. The <literal>vacuum_truncate</literal> option
+         on the tables is ignored.
+
+         Note that the truncation requires <literal>ACCESS EXCLUSIVE</literal>
+         lock on the table.
+
+         Setting this option to <literal>false</literal> may be useful to avoid
+         <literal>ACCESS EXCLUSIVE</literal> lock on the table that the
+         truncation requires.
+
+        </para>
+       </listitem>
+      </varlistentry>
+
      </variablelist>
     </sect2>
 

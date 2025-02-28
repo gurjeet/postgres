@@ -1510,12 +1510,12 @@ struct config_bool ConfigureNamesBool[] =
 	},
 
 	{
-		{"autovacuum_disable_vacuum_truncate", PGC_SIGHUP, VACUUM_AUTOVACUUM,
+		{"autovacuum_vacuum_truncate", PGC_SIGHUP, VACUUM_AUTOVACUUM,
 			gettext_noop("Disables autovacuum behavior of truncatiing relations."),
 			NULL
 		},
-		&autovacuum_disable_vacuum_truncate,
-		false,
+		&autovacuum_vacuum_truncate,
+		true,
 		NULL, NULL, NULL
 	},
 
