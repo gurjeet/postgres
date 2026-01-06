@@ -31,6 +31,7 @@ SUBDIRS = \
 		pageinspect	\
 		passwordcheck	\
 		pg_buffercache	\
+		pg_force_unlogged_create_table \
 		pg_freespacemap \
 		pg_prewarm	\
 		pg_stat_statements \

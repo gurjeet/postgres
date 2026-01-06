@@ -1,0 +1,5 @@
+[submodule "contrib/pg_force_unlogged_create_table"]
+	path = contrib/pg_force_unlogged_create_table
+	url = https://github.com/gurjeet/pg_force_unlogged_create_table.git
+	pushurl = git@github.com:gurjeet/pg_force_unlogged_create_table.git
+	shallow = true
